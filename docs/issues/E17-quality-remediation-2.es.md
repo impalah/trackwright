@@ -1,0 +1,336 @@
+# E17 — Segunda corrección de calidad
+
+[English](E17-quality-remediation-2.md) · **Español**
+
+**Estado de la épica: pendiente.** Origen: la revisión de calidad del código del 2026-12-15, con cada hallazgo, su evidencia y su ubicación en [`docs/quality-review-2026-12-15.es.md`](../quality-review-2026-12-15.es.md). Los IDs de hallazgo (A-, D-, I-, S-, F-, T-, X-, R-xx) remiten a ese documento, no a la primera revisión.
+
+**Orden:** cinco fases, por riesgo. Dentro de cada fase, los issues van en el orden en que conviene hacerlos.
+
+| Fase | Issues | Por qué antes | Esfuerzo |
+|---|---|---|---|
+| 1. Las escrituras caen donde deben | TW-1701 a TW-1706 | una edición en la pista o el rango equivocados, dada por verificada, es lo peor que Trackwright puede hacerle al proyecto de un usuario | ~6–8 días |
+| 2. Los archivos se quedan en el proyecto y los resultados dicen la verdad | TW-1707 a TW-1713 | escrituras fuera del proyecto, archivos sobrescritos, licencias y veredictos de QC que no son ciertos | ~6–8 días |
+| 3. Corrección del análisis de audio | TW-1714 a TW-1717 | camas erróneas, un servidor colgado, tiempos que derivan, mediciones corrompidas | ~5–6 días |
+| 4. Tests y pruebas de mutación | TW-1718 a TW-1721 | que la suite detecte estas clases de bug a partir de ahora | ~4–5 días |
+| 5. Mantenibilidad e infraestructura | TW-1722 a TW-1724 | estructura y arreglos pequeños; ningún bug visible para el usuario | ~5–8 días |
+
+Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): las skills de pódcast lanzan ediciones destructivas y escriben archivos confiando en estas herramientas.
+
+**Reglas para toda la épica:**
+- Cada corrección empieza con un test que falla antes de la corrección. La mayoría de los hallazgos traen una sonda en la revisión que puede convertirse en ese test.
+- El comportamiento que depende de los tiempos de Cubase (selección, cursor, localizadores, automatización, exportación) se reproduce primero en el simulador con las opciones de retraso de TW-1702, y después se comprueba en Cubase sobre el proyecto de prueba y se anota en el registro de verificación. Nada se declara verificado contra Cubase sin una ejecución registrada.
+- Los cambios en el script de Cubase suben `SCRIPT_VERSION` y necesitan el permiso del usuario para instalarlo (destino, contenido y archivo reemplazado), un reinicio de Cubase y verificación en Cubase. Los cambios de script de esta épica se agrupan en TW-1705.
+- Las versiones siguen en 0.5.x. Se prefieren cambios de esquema aditivos; un cambio que rompa a los clientes MCP (por ejemplo un argumento obligatorio) se anota como decisión en su issue, con una nota en el changelog, después de preguntar al usuario.
+- Documentación en inglés y español, actualizadas a la vez; todo código de error y comportamiento nuevo de una herramienta va al capítulo de herramientas.
+
+## Fase 1 — Las escrituras caen donde deben
+
+### TW-1701 Test de contrato: toda herramienta transmite sus argumentos
+
+- **Estado:** pendiente
+- **Prioridad:** 1 (la primera: es la red de seguridad del resto de la épica)
+- **Hallazgos:** T-01; la parte de anotaciones de D-12.
+- **Alcance:**
+  1. Un espía que sustituye a `CubaseService` y registra el método llamado y sus argumentos con nombre.
+  2. Un único test parametrizado sobre todas las herramientas registradas: llamarlas a través del cliente MCP con valores distintivos y comprobar que cada argumento llega al servicio con su nombre.
+  3. Toda herramienta que modifica el proyecto o escribe archivos, llamada sin `dry_run`, recibe `dry_run=True`.
+  4. Ninguna herramienta anotada como de solo lectura puede escribir un archivo en el proyecto (listar las excepciones a propósito, como la caché de análisis, hasta que TW-1711 decida).
+- **Aceptación:** `server.py` al 100 % de cobertura de líneas; cambiar `dry_run=dry_run` por `False` en cualquier envoltorio hace fallar el test.
+- **Esfuerzo:** S.
+
+### TW-1702 Selección, cursor y localizadores verificados
+
+- **Estado:** pendiente
+- **Prioridad:** 1
+- **Hallazgos:** I-01, I-02, F-02; la parte de `settle_timeout` de X-04.
+- **Alcance:**
+  1. Simulador: opciones de retraso y fallo (`lag_selection`, `lag_cursor`, `lag_locators`, `drop_next(op)`), desactivadas por defecto.
+  2. `select_channel` lanza `SELECTION_NOT_APPLIED` si el canal base no es el pedido tras la espera.
+  3. `_move_cursor_seconds` y `_set_locator_seconds` lanzan `CURSOR_NOT_MOVED` / `LOCATOR_NOT_SET` si no se alcanza el objetivo (dentro de la resolución de la pantalla).
+  4. Antes de cada comando destructivo (`_delete_round`, *Select in Loop*, división, llegada de una importación), comprobar de nuevo que la selección y los localizadores son los esperados; si no, parar antes del comando.
+  5. `settle_timeout` pasa a ser un ajuste con nombre (compartido con el `Timing` de TW-1722).
+- **Tests:** las sondas p05 y p06 de la revisión como tests unitarios con las opciones de retraso: un borrado de una sola pista con la selección retrasada se rechaza y no toca ninguna pista (también con `allowed_tracks`); una edición de rango con el cursor o un localizador retrasados se rechaza antes de borrar; igual para `split_at_locators`, la exportación y `set_position`.
+- **Verificación en Cubase:** las ediciones de rango de una pista y de todas las pistas siguen funcionando en el proyecto de prueba, con las comprobaciones nuevas, en un proyecto normal y en uno lento; anotado en el registro de verificación.
+- **Esfuerzo:** M.
+
+### TW-1703 Una operación cada vez
+
+- **Estado:** pendiente
+- **Prioridad:** 1
+- **Hallazgos:** I-03, F-06, D-19.
+- **Alcance:**
+  1. Un bloqueo reentrante de proceso que tome `@operation` en toda herramienta que toque selección, cursor, localizadores, la herramienta de edición, automatización, solo o el transporte.
+  2. Entre procesos (varios clientes MCP sobre un mismo puente): un archivo de bloqueo en la carpeta del socket mantenido durante toda la operación, o un arrendamiento en el puente; la decisión se anota en este issue.
+  3. Una herramienta que no consigue el bloqueo dentro de su presupuesto responde `BUSY` sin enviar nada.
+  4. Seguridad entre hilos de `FakeCubase.call` y de la memoria de voz de `core/ducking.py`.
+- **Tests:** la sonda p07 de la revisión (un bucle de selección en paralelo con `edit_range`) nunca borra en la pista equivocada; dos procesos no pueden intercalar operaciones.
+- **Esfuerzo:** M.
+
+### TW-1704 Limpieza que ni se detiene antes de tiempo ni oculta el error
+
+- **Estado:** pendiente
+- **Prioridad:** 1
+- **Hallazgos:** I-04, I-05, I-08.
+- **Alcance:**
+  1. Un ayudante `cleanup()`: ejecuta cada paso por separado, reúne los `TrackwrightError` en `details.cleanup_errors` y relanza siempre el error original, conservando su `outcome`.
+  2. `record_automation`: parar primero el transporte; enviar siempre `touch:false` si se intentó un toque; después los indicadores; `transport.stop` permitido con una sesión obsoleta.
+  3. Usar el ayudante en los `finally` de `ranges`, `writing` y `commanding`.
+  4. Puente: una escritura que falla sin agotar el tiempo ("cerró la conexión", `OSError` tras `sendall`) lleva `op` y `outcome: unknown`.
+- **Tests:** la sonda p04 de la revisión (un tiempo agotado en cada paso de limpieza deja la reproducción parada y nada tocado); un error de limpieza no sustituye al TIMEOUT de un comando destructivo.
+- **Verificación en Cubase:** una grabación interrumpida a propósito deja el transporte parado y Write desactivado.
+- **Esfuerzo:** S.
+
+### TW-1705 Script: peticiones que caducan y toques seguros
+
+- **Estado:** pendiente
+- **Prioridad:** 1
+- **Hallazgos:** S-01, S-02, S-03; S-04 si sale barato.
+- **Alcance:**
+  1. Las peticiones de escritura llevan un `ttl_ms`; el script anota su llegada y responde `EXPIRED` (no ejecutada) a las más viejas; Python lo traduce a `outcome: not_executed`.
+  2. `auto.control` valida el valor antes de tocar; todo control tocado se libera en `transport.stop` y en `mOnDeactivate`.
+  3. El reensamblador del script replica `protocol.Reassembler` (una trama suelta no borra un ensamblado legítimo; con la tabla llena se descarta el ensamblado más antiguo).
+  4. Opcional: un presupuesto por tick ponderado por el coste de cada operación.
+  5. Siguiente versión del script; casos de conformidad para las respuestas nuevas.
+- **Tests:** tests en node de cada caso; tests en Python de la traducción de `EXPIRED`.
+- **Verificación en Cubase:** después de que el usuario instale el script (con permiso) y reinicie Cubase: una escritura encolada con el selector de archivos abierto caduca en vez de ejecutarse tarde; un valor de automatización inválido deja el control sin tocar.
+- **Esfuerzo:** S–M.
+
+### TW-1706 La exportación conserva el estado de los solos entre fases
+
+- **Estado:** pendiente
+- **Prioridad:** 1
+- **Hallazgos:** D-03, I-06, I-11.
+- **Alcance:**
+  1. Un `confirm` sin archivo encontrado conserva el registro de solos y no restaura nada; la restauración ocurre cuando aparecen los archivos, o con `cancel`.
+  2. Los cambios de solo se guardan con la sesión y el uid de la pista; al restaurar, el canal se resuelve de nuevo por uid, o la herramienta rechaza con `STALE_SESSION` y lista los solos que hay que restaurar a mano.
+  3. El plan de solos se persiste (en el espacio de trabajo si existe; si no, se devuelve al cliente) para que un reinicio del servidor no lo pierda; un `confirm` sin registro añade una nota y no afirma `verified` cuando los solos pueden haber cambiado.
+  4. Estado en memoria acotado y con tiempo de vida (`session_changes`, `_import_baselines`, `_export_solo`).
+- **Tests:** las sondas p2 (un confirm prematuro y luego uno real) y p09 (start, recarga del script, cancel) de la revisión.
+- **Verificación en Cubase:** una exportación de stem con un confirm prematuro restaura los solos solo cuando aparece el archivo.
+- **Esfuerzo:** M.
+
+## Fase 2 — Los archivos se quedan en el proyecto y los resultados dicen la verdad
+
+### TW-1707 Una única entrada comprobada al espacio de trabajo
+
+- **Estado:** pendiente
+- **Prioridad:** 2
+- **Hallazgos:** D-01, D-02, D-17, D-16; la parte del espacio de trabajo de D-21.
+- **Alcance:**
+  1. `Workspace.subfolder(name)`: rechaza una subcarpeta que sea un enlace simbólico o que no resuelva dentro del espacio de trabajo.
+  2. Un ayudante en la base del servicio (`workspace_for_write(sub)`) que usen los renders, las previsualizaciones, la caché de análisis, los informes de QC, los créditos, los perfiles, los efectos y las importaciones, sustituyendo las siete secuencias escritas a mano.
+  3. Los nombres de los informes de QC son únicos (nunca se reemplazan).
+  4. `_earlier_effects` lee las claves mediante `space.file()`.
+  5. `UnicodeDecodeError`/`OSError` traducidos a `BAD_WORKSPACE`/`BAD_PROFILE`; las operaciones de lista informan de un elemento roto en vez de fallar.
+- **Tests:** un enlace simbólico en `Trackwright/` y en cada subcarpeta es rechazado por toda herramienta que escribe (renders, previsualizaciones, análisis, informes); una clave absoluta o con `..` en `state.json`; un perfil que no es UTF-8; una procedencia corrupta en `render list`.
+- **Esfuerzo:** S–M.
+
+### TW-1708 Renders: nunca sobrescritos, nunca huérfanos
+
+- **Estado:** pendiente
+- **Prioridad:** 2
+- **Hallazgos:** D-06, D-18, T-02, T-16.
+- **Alcance:**
+  1. Publicar renders, previsualizaciones y procedencias con `os.link` (o creación exclusiva), pasando al número siguiente si hay colisión; nunca `replace` sobre un archivo existente.
+  2. Un fallo entre el WAV y su procedencia no deja ninguno de los dos.
+  3. Los archivos temporales se crean en la carpeta de destino (el mutante superviviente `dir=None`).
+  4. `renders.problems()` devuelve códigos estructurados (`RENDER_CHANGED`, `NAME_MISMATCH`, `SOURCE_GONE`, `SOURCE_CHANGED`); la protección de importación usa los códigos, no palabras de los mensajes.
+- **Tests:** un destino ya existente se conserva; dos renders con el mismo nombre; un fallo en cada escritor; un render renombrado se rechaza; un origen desaparecido cuyo nombre contiene "names" solo da una nota; el archivo temporal está en la carpeta de destino; las rutas sin cubrir de `mix_range`/`range_level_db`.
+- **Esfuerzo:** S.
+
+### TW-1709 Actualizaciones concurrentes de los archivos del espacio de trabajo
+
+- **Estado:** pendiente
+- **Prioridad:** 2
+- **Hallazgos:** D-07.
+- **Alcance:** un bloqueo por espacio de trabajo (un bloqueo de hilo más `fcntl.flock` sobre `Trackwright/.lock`) en cada lectura-modificación-escritura de `state.json` (`_own`, `record`, `forget`, `record_import`) y del `hashes.json` de la caché.
+- **Tests:** la sonda p4 de la revisión: 30 llamadas `record` concurrentes conservan 30 elementos; lo mismo entre dos procesos.
+- **Esfuerzo:** S.
+
+### TW-1710 Licencias y créditos que se sostienen
+
+- **Estado:** pendiente
+- **Prioridad:** 2
+- **Hallazgos:** D-04, D-08, D-09, D-22.
+- **Alcance:**
+  1. Sidecars: recortar antes de validar; rechazar licencias vacías y marcadores (`n/a`, `na`, `none`, `unknown`, `?`, …) y títulos en blanco; decidir si se exige una fuente o URL.
+  2. Los renders `clip` y `bed` cuyo origen está en una carpeta de la biblioteca leen su sidecar, rechazan uno que falte o no sea válido (un forzado explícito queda registrado) y guardan licencia, atribución, fuente y el SHA-256 del sidecar en la procedencia.
+  3. Los créditos salen de la procedencia y usan como clave el archivo de origen, no el título.
+  4. Escaneo de la biblioteca: saltar las carpetas ocultas; los enlaces simbólicos tienen que resolver dentro de la raíz de la biblioteca; caché del escaneo por fechas de las carpetas.
+- **Tests:** `license="   "`, `" N/A "`, `title=" "` rechazados y listados por `check`; dos sonidos con el mismo título conservan sus dos créditos; un render de un archivo de la biblioteca sin licencia se rechaza; un enlace que sale de la biblioteca no se ofrece.
+- **Verificación:** `cubase_library check` sobre la carpeta de biblioteca del usuario (solo lectura) da los mismos resultados que antes para los sidecars válidos.
+- **Esfuerzo:** M.
+
+### TW-1711 El QC final solo dice lo que comprobó
+
+- **Estado:** pendiente
+- **Prioridad:** 2
+- **Hallazgos:** D-05, D-12, D-13, T-05.
+- **Alcance:**
+  1. `verdict: "no_checks"` (y un recuento `checked`) cuando ninguna comprobación objetiva aprobó o falló.
+  2. El informe pasa a ser una escritura: una acción propia con simulación, o la herramienta anotada como escritura (decisión anotada aquí); las descripciones de las herramientas de análisis dicen que escriben la caché.
+  3. Límites de tasa de bits por número de canales en `delivery.toml` (Apple: 64 kbps mono, 128 estéreo, con su fuente); el códec según el formato del archivo, señalando si no coincide con la extensión; la tolerancia indicada en `expected`.
+  4. Tests de todas las ramas de QC y del plan de entrega listadas en T-05.
+- **Tests:** sin objetivos → `no_checks`; un MP3 estéreo de 96 kbps falla el mínimo de Apple; un WAV renombrado a `.mp3` se señala; límites de tasa de bits a ±2 %; cada rechazo de `delivery_plan`.
+- **Esfuerzo:** M.
+
+### TW-1712 Perfiles y rangos protegidos que hace cumplir el servidor
+
+- **Estado:** pendiente
+- **Prioridad:** 2
+- **Hallazgos:** D-11, D-14, D-15.
+- **Alcance:**
+  1. `cubase_edit_range` y los renders `level`, `gain` y `clip` rechazan con `PROTECTED_RANGE` cuando el tramo afectado se solapa con un rango protegido del perfil del episodio, salvo que se fuerce explícitamente (anotado en el resultado).
+  2. El ducking con `use_protected` lanza un error o añade una nota cuando no puede leer el perfil del episodio.
+  3. El objeto de nivelado lleva el SHA-256 y el inicio del archivo de voz; `render` rechaza si no coinciden; `start` pasa a ser obligatorio en `level` y `duck` (rompe compatibilidad: preguntar antes al usuario, o mantener el valor por defecto y rechazar cuando se sabe que el inicio del archivo es otro).
+  4. Perfiles: el nombre del programa validado en `EpisodeProfile`; una nota cuando un programa reemplaza un perfil de entrega incorporado; frecuencias de muestreo positivas y tasas de bits con mín ≤ máx; un argumento `expected_before_sha256` que rechaza con `CHANGED` si el archivo cambió después de la simulación.
+- **Tests:** uno por punto, incluida la sonda p3 de la revisión.
+- **Esfuerzo:** M.
+
+### TW-1713 Una caché de análisis que sigue a los algoritmos
+
+- **Estado:** pendiente
+- **Prioridad:** 2
+- **Hallazgos:** D-10, T-03, A-17.
+- **Alcance:**
+  1. Una versión por tipo de análisis en la clave de la caché, subida cada vez que cambian los resultados; las entradas de versiones anteriores se ignoran.
+  2. Claves construidas a partir de los objetos de criterios (`dataclasses.asdict`), no a mano.
+  3. Tamaño y `mtime_ns` comprobados de nuevo tras calcular; no se guarda nada si el archivo cambió.
+  4. Un test que falle cuando un módulo de `analysis/` cambia sin subir la versión (por ejemplo un hash del código del módulo anotado junto a su versión).
+- **Tests:** cada criterio de silencio y de voz cambiado por sí solo falla la caché; la misma llamada otra vez acierta; una versión anterior falla; un archivo reescrito durante el análisis no se guarda.
+- **Esfuerzo:** S.
+
+## Fase 3 — Corrección del análisis de audio
+
+### TW-1714 Las camas musicales mantienen el pulso
+
+- **Estado:** pendiente
+- **Prioridad:** 3
+- **Hallazgos:** A-01, A-02, A-08, A-11.
+- **Alcance:**
+  1. El fundido cruzado mezcla el audio posterior a `loop.end` (saliendo) con el posterior a `loop.start` (entrando), leyendo más allá del final del bucle, con una alternativa cuando no queda audio; la duración y los tiempos de las juntas dejan de restar el fundido.
+  2. Una curva de igual ganancia para bucles alineados (o a elegir), para que una junta alineada no tenga salto de nivel.
+  3. `plan_bed` y `BedSpec` rechazan un bucle que no es más largo que su fundido (y un fundido más largo que la introducción); repeticiones calculadas directamente.
+  4. La salida reservada de antemano y escrita en su sitio.
+  5. Una cama más larga que su objetivo se recorta con un fundido, o el resultado lo dice claramente; la descripción de `BedSpec` coincide.
+- **Tests:** una rejilla de clics sigue en la rejilla a través de las juntas con fundidos de 0,1 y 0,25 s; sin salto de nivel en un bucle alineado; `loop.seconds <= fade` rechazado; una cama de 40 minutos en tiempo lineal; un objetivo más corto que el archivo.
+- **Verificación:** una cama renderizada en el proyecto de prueba con la música del usuario, comprobada de oído en las juntas (anotado en el registro de verificación).
+- **Esfuerzo:** M.
+
+### TW-1715 Un único lector de tramas para todos los análisis
+
+- **Estado:** pendiente
+- **Prioridad:** 3
+- **Hallazgos:** A-03, A-06, A-09, A-10, A-12, A-13.
+- **Alcance:**
+  1. `iter_frames(path, frame_seconds)`: tiempos de trama exactos (`frame / rate`), una comprobación de valores finitos que rechaza con `BAD_AUDIO` y el tiempo de la primera muestra mala, y los errores de soundfile traducidos a `BAD_AUDIO`.
+  2. Voz, nivelado, diagnóstico de voz, sonoridad y `reader.measure` pasados a él; un `dsp.py` para dB de amplitud y de potencia, LUFS y ponderación K.
+  3. El diagnóstico de voz salta las bandas por encima de Nyquist (indicadas como no medibles).
+  4. Pesos de canal de 5.1 solo con seis canales; otras disposiciones con peso 1,0 o rechazadas (decisión anotada aquí).
+  5. Docstrings corregidos; quitado el valor por defecto oculto `rate=48000`.
+- **Tests:** un evento al final de un archivo a 22,05 y 11,025 kHz aparece en su tiempo (voz, nivelado, diagnóstico, sonoridad de corto plazo); una muestra NaN y una `inf` dan `BAD_AUDIO` con su tiempo; diagnóstico de voz a 8 kHz; sonoridad con 3, 4, 5 y 6 canales. Los resultados actuales a 44,1 y 48 kHz no cambian (subir de todos modos las versiones de caché de TW-1713).
+- **Esfuerzo:** M.
+
+### TW-1716 Pico real a través de los bordes de bloque
+
+- **Estado:** pendiente
+- **Prioridad:** 3
+- **Hallazgos:** A-04.
+- **Alcance:** guardar las últimas muestras de entrada de cada bloque para el siguiente y dar solo las salidas sobremuestreadas cuyo filtro tenga soporte completo; tratar el final del archivo aparte.
+- **Tests:** señales de baja frecuencia y con componente continua a través de un borde de 10 s dan lo mismo que sobremuestrear el archivo entero; los casos de pico real de EBU Tech 3341 y más secuencias de conformidad de sonoridad a 44,1 y 48 kHz.
+- **Esfuerzo:** S.
+
+### TW-1717 Análisis musical dentro de un presupuesto de memoria
+
+- **Estado:** pendiente
+- **Prioridad:** 3
+- **Hallazgos:** A-07, A-14.
+- **Alcance:** leer en float32 y calcular el espectrograma y sus rasgos por trozos (o fijar un límite de duración menor para las herramientas de música, documentado); calcular la envolvente una sola vez en `refine_end` y quitar candidatos duplicados antes de refinar.
+- **Tests:** una protección de memoria (pico por debajo de unos cientos de MB para 20 minutos en estéreo), los mismos bucles y tempo que antes en los casos existentes.
+- **Esfuerzo:** M.
+
+## Fase 4 — Tests y pruebas de mutación
+
+### TW-1718 Calidad de la suite de tests
+
+- **Estado:** pendiente
+- **Prioridad:** 4
+- **Hallazgos:** T-06, T-07, T-08, T-09, T-10, T-11.
+- **Alcance:**
+  1. La propiedad de detección de silencios sobre tramos generados de ventanas silenciosas y sonoras, con comprobaciones de corrección y completitud.
+  2. `.code` afirmado en todo `PreconditionFailedError`/`PolicyError`, y `match=` dentro de los bucles.
+  3. `parse_seconds`: minutos y segundos por debajo de 60, solo dígitos ASCII; un test de propiedad de ida y vuelta formato/lectura (es un cambio de código: las ediciones destructivas usan estos tiempos).
+  4. Aserciones tautológicas sustituidas por valores literales y recuentos mínimos.
+  5. Zumbido de 60 Hz, el grado `moderate` de los clics, música sin pulso, sin bucle o sin final.
+  6. Los tests que dependen de comportamiento que solo modela el simulador lo dicen en su docstring y enlazan el registro de verificación.
+  7. Tests de propiedades donde la revisión los consideró rentables: precedencia de perfiles e ida y vuelta de `profile_toml`, contención de `Workspace.file`, nombres de renders, `merge_moments`, `credits_of`, inyectividad de las claves de caché.
+- **Esfuerzo:** M.
+
+### TW-1719 Conformidad del simulador y el script en escrituras
+
+- **Estado:** pendiente
+- **Prioridad:** 4
+- **Hallazgos:** F-01, F-03, F-04.
+- **Alcance:** casos de conformidad para `da.param.setDisplay`, las operaciones de presets, `sel.step`, `transport.setTime/setTempo`, `cmd.run`, `auto.control`, `da.convert`, `events` y `ping`; el `base` del simulador con `scope="mixer"`; un campo `Param.edit_lock` para poder probar el rechazo por bloqueo de edición.
+- **Esfuerzo:** S.
+
+### TW-1720 Pruebas de mutación para los módulos nuevos, en CI
+
+- **Estado:** pendiente
+- **Prioridad:** 4
+- **Hallazgos:** R-02 y el plan de mutación de la revisión.
+- **Alcance:**
+  1. `[tool.mutmut]` ampliado en el orden del plan (importación, análisis y caché, timefmt, rangos, escritura, base, exportación, renders, QC y entrega, y después ducking, voz y sonoridad), cada uno con su selección de tests, incluidos los archivos que lo prueban indirectamente.
+  2. Matar los supervivientes significativos del piloto (carpeta del archivo temporal, `State.find`, mensajes afirmados con `match=`); los mutantes equivalentes sobre constantes ajustadas, marcados con `# pragma: no mutate`.
+  3. Un flujo de CI aparte, nocturno y a demanda, con un tope de tiempo; en las pull requests solo los módulos cambiados; una línea base en el repositorio con los supervivientes revisados; el trabajo falla con un superviviente nuevo o una tasa de muertos por debajo de los umbrales acordados tras la primera ejecución completa (propuesta: 85 % en los módulos de seguridad, 75 % en los de análisis, sin contar los mutantes que solo cambian mensajes).
+  4. `make mutation` ejecuta el mismo conjunto en local.
+- **Aceptación:** la tasa de muertos de cada módulo del conjunto llega a su umbral, y la línea base está revisada.
+- **Esfuerzo:** M.
+
+### TW-1721 Infraestructura de tests
+
+- **Estado:** pendiente
+- **Prioridad:** 4
+- **Hallazgos:** T-12, T-13, T-14, T-15.
+- **Alcance:** el test de puertos CoreMIDI tras un marcador `coremidi` (activo en CI) que sondea en vez de dormir; `tests/audio.py` con las señales sintéticas compartidas y fixtures en `conftest` (`project`, `launcher`, `make_service`); archivos de test nuevos nombrados por módulo o herramienta; un reloj inyectable en los plazos del cliente del host para que los tests no esperen a tiempos agotados reales.
+- **Esfuerzo:** M.
+
+## Fase 5 — Mantenibilidad e infraestructura
+
+### TW-1722 Arreglos pequeños de infraestructura
+
+- **Estado:** pendiente
+- **Prioridad:** 5
+- **Hallazgos:** I-07, I-09, I-10, I-12, I-14, I-15, X-04.
+- **Alcance:**
+  1. La carpeta del socket a partir de la carpeta temporal del usuario de macOS, la misma con o sin `$TMPDIR`.
+  2. `events` leído por número de secuencia de un búfer circular en el script (va con la siguiente versión del script).
+  3. `prepare_socket_dir`: `lstat` antes de `mkdir`.
+  4. El instalador borra su archivo temporal si hay fallo.
+  5. La deducción de la carpeta del proyecto exige un `.cpr` hermano o excluye las carpetas de la biblioteca.
+  6. `remove_selected_track`: el límite documentado, o una confirmación en la simulación.
+  7. Una dataclass `Timing` para todos los plazos y esperas; `make_service` tipado.
+- **Esfuerzo:** S–M.
+
+### TW-1723 Estructura
+
+- **Estado:** pendiente
+- **Prioridad:** 5
+- **Hallazgos:** X-01, X-02, X-03, D-21, A-16, F-05, D-20.
+- **Alcance:** pasos graduales hacia la estructura propuesta en la revisión, manteniendo `CubaseService` como fachada para que no cambien los nombres de las herramientas ni los tests:
+  1. `CubaseSession` con las primitivas verificadas de TW-1702, el bloqueo de TW-1703 y la limpieza de TW-1704.
+  2. Herramientas de Cubase como clases compuestas con una sesión; herramientas de pódcast que dependen de `analysis/` y de un puerto de archivos del proyecto.
+  3. `server.py` dividido en módulos `register_*` por grupo con alias `Annotated` compartidos; `models.py` dividido por grupo con una base común de intervalo de tiempo.
+  4. `analysis/cache.py` deja de importar `workspace`; renombrados los pares de nombres de `core/` y `analysis/`.
+  5. Divididas `_resolve_profile`, `hum_finding`, `find_loops`, `plan_spans`, `level_voice` y `_apply_transport_move`; umbrales con nombre y su fuente.
+  6. Código muerto eliminado o usado.
+- **Aceptación:** ningún cambio de comportamiento (el test de contrato de TW-1701 y toda la suite pasan sin cambios); ningún módulo de más de 500 líneas; ninguna función por encima de complejidad C fuera del simulador.
+- **Esfuerzo:** L.
+
+### TW-1724 Higiene del repositorio
+
+- **Estado:** pendiente
+- **Prioridad:** 5 (la parte del CHANGELOG va con la próxima publicación)
+- **Hallazgos:** R-01, R-03, R-04.
+- **Alcance:** la sección "Unreleased" del CHANGELOG puesta al día (TW-1606 a TW-1624, 49 herramientas) en los dos idiomas; la versión fijada del plugin publicada con TW-1634; `except RuntimeError:` en los tres sitios redundantes de PEP 758; las herramientas estáticas ejecutadas con Python 3.14 en un objetivo de `make`; actualizaciones de parche de numpy, pydantic, hypothesis y ruff.
+- **Esfuerzo:** S.

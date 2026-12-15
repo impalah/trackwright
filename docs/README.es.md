@@ -26,4 +26,5 @@
   - [Investigación de funcionalidades ampliadas](research.es.md)
   - [Registro de verificación](verification.es.md)
   - [Revisión de calidad del código (2026-11-14)](quality-review.es.md)
+  - [Revisión de calidad del código (2026-12-15)](quality-review-2026-12-15.es.md)
   - [Cambios](../CHANGELOG.es.md)

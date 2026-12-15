@@ -26,4 +26,5 @@
   - [Research on extended features](research.md)
   - [Verification log](verification.md)
   - [Code quality review (2026-11-14)](quality-review.md)
+  - [Code quality review (2026-12-15)](quality-review-2026-12-15.md)
   - [Changelog](../CHANGELOG.md)
