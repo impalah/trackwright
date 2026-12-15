@@ -125,10 +125,12 @@ def test_bad_specifications(fake: FakeCubase, project: Path, voice: Path, music:
         {"voice_file": "relative.wav"},
     ]
     for spec in cases:
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             svc.ducking_plan(spec)  # type: ignore[arg-type]
-    with pytest.raises(NotFoundError):
+        assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(NotFoundError) as missing:
         svc.ducking_plan({"voice_file": str(voice.with_name("nope.wav"))})
+    assert missing.value.code == "NOT_FOUND"
     with pytest.raises(PreconditionFailedError) as no_spec:
         svc.render(file=str(music), process="duck", dry_run=False)
     assert no_spec.value.code == "BAD_REQUEST"

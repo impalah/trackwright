@@ -129,12 +129,15 @@ def test_effect_refusals(fake: FakeCubase, project: Path) -> None:
     with pytest.raises(PreconditionFailedError) as quiet:
         svc.effect_plan(str(silent), "1")
     assert quiet.value.code == "SILENT_SOURCE"
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.effect_plan(str(silent), "later")
-    with pytest.raises(NotFoundError):
+    assert caught.value.code == "BAD_TIME"
+    with pytest.raises(NotFoundError) as missing:
         svc.effect_plan(str(project / "none.wav"), "1")
-    with pytest.raises(PolicyError):
+    assert missing.value.code == "NOT_FOUND"
+    with pytest.raises(PolicyError) as refused:
         make(fake, project, analysis=False).effect_plan(str(silent), "1")
+    assert refused.value.code == "ANALYSIS_DISABLED"
 
 
 def item(key: str, skill: str, **details: str | float) -> OwnedItem:
@@ -178,8 +181,9 @@ def test_the_credits_action(fake: FakeCubase, project: Path) -> None:
     done = svc.workspace("credits", dry_run=False)
     assert done.status == "written"
     assert "| Whoosh | Storyblocks |" in Path(plan.credits_file).read_text()
-    with pytest.raises(PolicyError):
+    with pytest.raises(PolicyError) as caught:
         make(fake, project, workspace=False).workspace("credits")
+    assert caught.value.code == "WORKSPACE_DISABLED"
     with pytest.raises(PreconditionFailedError) as unknown:
         make(fake, None).workspace("credits")
     assert unknown.value.code == "NO_PROJECT_FOLDER"

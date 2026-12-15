@@ -253,7 +253,14 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1718 Test-suite quality
 
-- **Status:** pending
+- **Status:** done (2026-12-15).
+  1. `test_analysis.py`: runs of quiet and loud windows with a fixed threshold; every silence lies inside one quiet run and reads as quiet, every quiet run at least `min_seconds` long (with something left after padding) is found where expected, and a longer minimum never adds silences. Four mutants of `find_silences` (the last run dropped, no padding at the end, double the minimum, a looser threshold) each fail them.
+  2. 69 bare `pytest.raises` on coded errors now assert the code, which was recorded by running the suite (a throwaway pytest plugin), not guessed; the three loops whose cases end in different codes assert one per case.
+  3. `parse_seconds`: after the first field, minutes and seconds below 60; ASCII digits only (`"1:75"`, `"0:99:99"`, `"٣"` are not times; `"90"` and `"75:00"` still are). `tests/unit/test_timefmt.py`, with a format/parse round trip to the millisecond up to 100 h. Manual updated.
+  4. The three tautologies: the folders `create()` made, the start time by pattern and parse, and a minimum beat count before the `all()`.
+  5. 60 Hz hum and four clicks in 40 s (`moderate`) in `test_voice_diagnostics_tw1623.py`; a music file with no beat, loop or ending in `test_music_tw1617.py`. That test found the "no ending" note wrong: `find_ending` returns nothing only for a file under 1 s or never above −60 dBFS (music that never falls gets an ending at its last moment), so the note now says that; the music cache version is 5 (the note is part of the cached result). It also found that **a steady drone (a held chord) gets a confident tempo** (0.86, 11 beats on 5 s): its spectral flux is small (peaks of 15 against hundreds for real attacks) but periodic. Not changed here, since the tempo detector was tuned by ear; a level-independent onset threshold needs its own issue and listening.
+  6. The four test files that rely on simulator-only behaviour say so in their docstring, with the dated entry of `docs/verification.md` where Cubase was observed.
+  7. Properties: profile precedence (the highest layer that sets a value wins, with its origin) and the `profile_toml` round trip (`test_profiles.py`); `Workspace.file` never resolves outside the workspace, with a symbolic link that leads out (`test_workspace.py`); render names safe, stable and never an existing render or provenance (`test_renders.py`); `merge_moments` ordered, at least `within` apart, every reason kept once (`test_qc.py`); `credits_of` one credit per source file or whole licence with every skill (`test_workspace.py`); `cache_key` different for any different kind, hash or parameter, including 1 against 1.0 and True (`test_cache.py`). New files are named by module (T-14).
 - **Priority:** 4
 - **Findings:** T-06, T-07, T-08, T-09, T-10, T-11.
 - **Scope:**

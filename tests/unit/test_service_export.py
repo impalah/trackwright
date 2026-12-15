@@ -68,15 +68,18 @@ def test_confirm_without_known_folder(fake: FakeCubase, exports: FakeExports) ->
     assert out.status == "not_found"
     assert out.instructions
     assert "folder" in out.instructions
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.export_mix("confirm")
+    assert caught.value.code == "BAD_REQUEST"
 
 
 def test_errors(exporter: CubaseService, fake: FakeCubase) -> None:
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         exporter.export_mix("start", start="2")
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         exporter.export_mix("start", start="30", end="2")
+    assert caught.value.code == "BAD_TIME"
     fake.studio_param("transport", "start").value = 1
     with pytest.raises(PreconditionFailedError) as running:
         exporter.export_mix("start", start="2", end="30", dry_run=False)

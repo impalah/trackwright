@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,7 @@ import soundfile as sf
 
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
-from trackwright.core.timefmt import format_seconds
+from trackwright.core.timefmt import parse_seconds
 from trackwright.errors import NotFoundError, PolicyError, PreconditionFailedError
 from trackwright.fake import FakeCubase
 
@@ -166,7 +167,8 @@ def test_detect_speech_in_project_seconds(fake: FakeCubase, tmp_path: Path) -> N
     (region,) = out.regions
     assert region.start_seconds == pytest.approx(17.0, abs=0.02)
     assert region.end_seconds == pytest.approx(19.15, abs=0.05)  # 19.0 + hangover + smoothing
-    assert region.start == format_seconds(region.start_seconds)  # h:mm:ss.mmm of the same value
+    assert re.fullmatch(r"0:00:1[67]\.\d{3}", region.start)  # TW-1718 (T-09): h:mm:ss.mmm, about 17 s
+    assert parse_seconds(region.start) == pytest.approx(region.start_seconds, abs=0.0005)
     assert out.speech_seconds == pytest.approx(5.3, abs=0.3)
     assert any("energy detector" in n for n in out.notes)
     assert fake.fired == []

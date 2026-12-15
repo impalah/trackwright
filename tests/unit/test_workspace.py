@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
@@ -20,6 +22,7 @@ from trackwright.workspace import (
     ProtectedRange,
     State,
     Workspace,
+    credits_of,
     now,
 )
 
@@ -46,7 +49,7 @@ def test_create_only_the_workspace(tmp_path: Path) -> None:
     space = Workspace(tmp_path)
     assert not space.exists
     assert space.missing() == [FOLDER, *(f"{FOLDER}/{s}" for s in SUBFOLDERS)]
-    assert space.create() == space.missing() or space.missing() == []
+    assert space.create() == [FOLDER, *(f"{FOLDER}/{s}" for s in SUBFOLDERS)]  # TW-1718 (T-09): what it made
     assert space.exists
     assert space.missing() == []
     assert space.create() == []  # idempotent
@@ -268,8 +271,9 @@ def test_a_record_by_the_same_skill_merges_and_paths_are_one_key(fake: FakeCubas
 
 
 def test_record_refusals(fake: FakeCubase, tmp_path: Path) -> None:
-    with pytest.raises(PolicyError):
+    with pytest.raises(PolicyError) as caught:
         service(fake, [str(tmp_path)], enabled=False).workspace("record", kind="track", key="k", skill="s", run="r")
+    assert caught.value.code == "WORKSPACE_DISABLED"
     tool = service(fake, [str(tmp_path)])
     for kwargs in (
         {"kind": "song", "key": "k"},
@@ -286,3 +290,61 @@ def test_record_refusals(fake: FakeCubase, tmp_path: Path) -> None:
     with pytest.raises(PreconditionFailedError) as missing:
         tool.workspace("record", kind="track", key="k", skill="s", run="r", dry_run=False)
     assert missing.value.code == "NO_WORKSPACE"
+
+
+# ---------------------------------------------------------------- properties (TW-1718, item 7)
+parts = st.sampled_from(["a", "b", "..", ".", "", "renders", "x.wav", "/", "~", "link"])
+
+
+@given(pieces=st.lists(parts, min_size=1, max_size=5), absolute=st.booleans())
+@settings(max_examples=200)
+def test_a_workspace_file_never_leaves_the_workspace(
+    tmp_path_factory: pytest.TempPathFactory, pieces: list[str], absolute: bool
+) -> None:
+    root = tmp_path_factory.mktemp("p")
+    space = Workspace(root)
+    space.create()
+    outside = root / "outside"
+    outside.mkdir()
+    (space.path / "link").symlink_to(outside)  # a link that leaves the workspace
+    relative = ("/" if absolute else "") + "/".join(pieces)
+    candidate = Path(relative)
+    escapes = candidate.parts[:1] == ("link",)  # only the link at the top leads out
+    if candidate.is_absolute() or ".." in candidate.parts or not candidate.parts or escapes:
+        with pytest.raises(PreconditionFailedError) as refused:
+            space.file(relative)
+        assert refused.value.code == "BAD_REQUEST"
+        return
+    resolved = space.file(relative).resolve()
+    assert resolved == space.path.resolve() or space.path.resolve() in resolved.parents
+
+
+licences = st.sampled_from(["CC0", "CC-BY-4.0", "Pixabay"])
+records = st.lists(
+    st.tuples(st.sampled_from(["Whoosh", "Bell"]), licences, st.sampled_from(["s1", "s2"]),
+              st.sampled_from(["fx/a.wav", "fx/b.wav", None]), st.sampled_from(["skill-a", "skill-b"])),
+    max_size=8,
+)  # fmt: skip
+
+
+@given(records=records)
+def test_credits_keep_every_sound_once(records: list[tuple[str, str, str, str | None, str]]) -> None:
+    """One credit per source file (with a provenance) or per whole licence (without one), with every skill that
+    used it. A source file has one licence: with a provenance, the title and licence follow the file."""
+    state = State()
+    provenances: dict[str, Any] = {}
+    sounds: dict[tuple[str, ...], set[str]] = {}
+    for n, (given_title, given_licence, given_source, origin, skill) in enumerate(records):
+        key = f"renders/r{n}.wav"
+        title, licence, source = (
+            (Path(origin).stem, "CC0", "lib") if origin else (given_title, given_licence, given_source)
+        )
+        details = {"title": title, "license": licence, "source": source, "attribution": ""}
+        state.items.append(OwnedItem(kind="render", key=key, skill=skill, run="r", updated=now(), details=details))
+        if origin is not None:
+            provenances[key] = {"source_path": origin, "licence": details}
+        sounds.setdefault(("file", origin) if origin else ("text", title, licence, source), set()).add(skill)
+    found = credits_of(state, provenances)
+    assert len(found) == len(sounds)
+    assert sorted(sorted(c.skills) for c in found) == sorted(sorted(s) for s in sounds.values())
+    assert all(len(c.skills) == len(set(c.skills)) for c in found)

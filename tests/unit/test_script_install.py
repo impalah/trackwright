@@ -114,5 +114,6 @@ def test_install_refuses_a_file_that_is_not_a_script(tmp_path: Path) -> None:
     bogus.write_text("hello", encoding="utf-8")
     with pytest.raises(PreconditionFailedError, match="not a Trackwright"):
         install_script(tmp_path / "bridge", apply=True, source=bogus)
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         install_script(tmp_path / "bridge", apply=False, source=tmp_path / "missing.js")
+    assert caught.value.code == "PRECONDITION_FAILED"

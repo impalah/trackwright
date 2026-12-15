@@ -131,8 +131,9 @@ def test_fake_refuses_out_of_range_and_routing_by_name() -> None:
 
 def test_fake_stale_session_and_unknown_op() -> None:
     fake = FakeCubase()
-    with pytest.raises(StaleSessionError):
+    with pytest.raises(StaleSessionError) as caught:
         fake.request_with_session("status", "old")
+    assert caught.value.code == "STALE_SESSION"
     assert fake.request_with_session("ping", "old")["pong"] is True
     with pytest.raises(HostError) as exc:
         fake.call("nope")
@@ -154,9 +155,11 @@ def test_fake_bad_arguments() -> None:
         ("cmd.run", {"key": "nope"}),
         ("pm.entries", {"slot": fake.mixer.id, "collection": 0}),
     ]
-    for op, params in cases:
-        with pytest.raises(HostError):
+    codes = ["BAD_REQUEST"] * 9 + ["NOT_FOUND"] * 2  # an unknown command key and preset collection
+    for (op, params), code in zip(cases, codes, strict=True):
+        with pytest.raises(HostError) as caught:
             fake.call(op, params)
+        assert caught.value.code == code, (op, params)
 
 
 def test_fake_misc_reads() -> None:

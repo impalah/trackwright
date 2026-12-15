@@ -115,14 +115,17 @@ SOURCE = [{"url": "user", "retrieved": "2026-01-01",
 def test_review_probe_p3(svc: CubaseService) -> None:
     """Negative sample rates, reversed bit rates and a path as show name used to be written."""
     bad_rates = {"delivery": {"profiles": {"apple": {"title": "fake", "sample_rates": [-5, 0], "sources": SOURCE}}}}
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.profile("write_show", show="s1", data=bad_rates, dry_run=False)
+    assert caught.value.code == "BAD_PROFILE"
     reversed_rates = {"delivery": {"profiles": {"apple": {"title": "fake", "min_bitrate_kbps": 300,
                                                           "max_bitrate_kbps": 100, "sources": SOURCE}}}}  # fmt: skip
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.profile("write_show", show="s1", data=reversed_rates, dry_run=False)
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_PROFILE"
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.profile("write_episode", data={"show": "../../etc/passwd"}, dry_run=False)
+    assert caught.value.code == "BAD_PROFILE"
     own_apple = {"delivery": {"profiles": {"apple": {"title": "mine", "loudness_lufs": -18, "sources": SOURCE}}}}
     written = svc.profile("write_show", show="s1", data=own_apple, dry_run=False)
     assert any("replaces the built-in delivery profiles ['apple']" in n for n in written.notes)

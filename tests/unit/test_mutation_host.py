@@ -131,8 +131,9 @@ def test_a_stale_write_is_not_retried() -> None:
     client, transport, script = make_host()
     client.hello()
     script.session = "s2"
-    with pytest.raises(StaleSessionError):
+    with pytest.raises(StaleSessionError) as caught:
         client.call("da.param.set", {"value": 0.9})
+    assert caught.value.code == "STALE_SESSION"
     assert [r["op"] for r in transport.requests] == ["hello", "da.param.set"]
 
 

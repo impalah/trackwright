@@ -224,8 +224,9 @@ def test_session_pin_blocks_writes_after_a_silent_change(service: CubaseService,
     with service.pinned_session():
         service.call("hello")
         fake.session = "other"
-        with pytest.raises(StaleSessionError):
+        with pytest.raises(StaleSessionError) as caught:
             service.call("da.param.set", {"id": 1, "tag": 1025, "value": 0.5})
+        assert caught.value.code == "STALE_SESSION"
     assert service.call("hello")["sessionId"] == "other"  # outside a tool there is no pin
 
 

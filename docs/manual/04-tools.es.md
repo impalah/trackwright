@@ -289,7 +289,7 @@ Dónde empiezan y acaban los eventos de una pista (TW-1610). La API no puede lee
 Pensada para editar podcasts: trabaja en **segundos** y el compás no importa.
 
 - **Entrada:**
-  - `start` y `end`: segundos (`"2"`, `"2.5"`, `"1:30"`, `"0:01:30.250"`) o compases con `unit: "bars"`;
+  - `start` y `end`: segundos (`"2"`, `"2.5"`, `"1:30"`, `"0:01:30.250"`; tras el primer campo, minutos y segundos por debajo de 60 y solo dígitos ASCII, así que `"1:75"` se rechaza, TW-1718) o compases con `unit: "bars"`;
   - `action`:
 
     | Acción | Efecto |

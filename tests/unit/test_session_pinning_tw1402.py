@@ -85,8 +85,9 @@ def test_a_pinned_write_is_sent_with_its_session_and_without_hello() -> None:
     client, transport, script = make()
     client.session_id = "s2"  # the bridge renegotiated after the script reloaded
     script.session = "s2"
-    with pytest.raises(StaleSessionError):
+    with pytest.raises(StaleSessionError) as caught:
         client.call("da.param.set", {"value": 0.9}, session="s1")
+    assert caught.value.code == "STALE_SESSION"
     assert [(r["op"], r["sid"]) for r in transport.requests] == [("da.param.set", "s1")]
     assert script.value == 0.5  # refused by the script: nothing was written
 
@@ -158,6 +159,7 @@ def test_service_write_after_a_silent_reload_is_refused(fake: FakeCubase) -> Non
         return original(op, params, session=session)
 
     fake.call = reload_before_writing  # type: ignore[method-assign]
-    with pytest.raises(StaleSessionError):
+    with pytest.raises(StaleSessionError) as caught:
         service.set_track_mix("POC-TEST", mute=True, dry_run=False)
+    assert caught.value.code == "STALE_SESSION"
     assert fake.channel_by_title("POC-TEST").params[1027].value == 0

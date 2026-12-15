@@ -82,8 +82,9 @@ def test_markers_flow(service: CubaseService, fake: FakeCubase) -> None:
 
 
 def test_markers_errors(service: CubaseService, readonly: CubaseService, fake: FakeCubase) -> None:
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.markers("delete_all")
+    assert caught.value.code == "BAD_REQUEST"
     with pytest.raises(PolicyError, match=r"^WRITES_DISABLED"):
         readonly.markers("insert_at_cursor", dry_run=False)
     fake.can_perform_false.add("marker.insert")
@@ -140,8 +141,9 @@ def test_split_at_locators(service: CubaseService, fake: FakeCubase) -> None:
 
 def test_split_at_locators_validation(service: CubaseService, fake: FakeCubase) -> None:
     for left, right in [("x", "4.1.1.0"), ("4.1.1.0", "2.1.1.0")]:
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             service.split_at_locators(left, right)
+        assert caught.value.code == "BAD_TIME"
     fake.override("transport.setTime", lambda p: {})
     with pytest.raises(VerificationFailedError) as exc:  # TW-1413 (C-20): the class matches the code
         service.split_at_locators("2.1.1.0", "4.1.1.0", dry_run=False)
@@ -174,15 +176,18 @@ def test_add_track_interactive_folder_and_errors(
     service.add_track_interactive("start", "folder", "Drums")
     fake.complete_dialog("Drums")
     assert service.add_track_interactive("confirm", "folder", "Drums").verified == "not_observable"
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.add_track_interactive("start", "bus", "x")
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         service.add_track_interactive("finish", "audio", "x")  # type: ignore[arg-type]
+    assert caught.value.code == "BAD_REQUEST"
     with pytest.raises(PolicyError, match=r"^WRITES_DISABLED"):
         readonly.add_track_interactive("start", "audio", "x")
     fake.can_perform_false.add("addtrack.audio")
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.add_track_interactive("start", "audio", "x")
+    assert caught.value.code == "CANNOT_PERFORM"
 
 
 def test_locate_next_without_next_marker_goes_to_end_of_last_event(service: CubaseService, fake: FakeCubase) -> None:

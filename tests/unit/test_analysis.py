@@ -288,3 +288,70 @@ def test_padding_that_leaves_nothing_after_rounding() -> None:
     levels = make_levels([0.0] * 9 + [-90.0] * 10 + [0.0] * 9, [False] * 28)
     criteria = SilenceCriteria(min_seconds=0.02, padding_seconds=0.09999999, merge_gap_seconds=0.0, threshold_db=-50)
     assert all(s.end > s.start for s in find_silences(levels, criteria))
+
+
+# TW-1718 (T-06): the property above passed on files where 268 of 300 examples had no silence at all. These
+# generate runs of quiet and loud windows, so most examples have silences, and check both directions.
+QUIET_DB, LOUD_DB, LIMIT_DB = -80.0, -20.0, -50.0
+runs_strategy = st.lists(st.tuples(st.booleans(), st.integers(1, 150)), min_size=1, max_size=12)
+
+
+def from_runs(runs: list[tuple[bool, int]]) -> tuple[Levels, list[tuple[float, float]]]:
+    """Levels with the given (quiet?, windows) runs, and the quiet runs in seconds (adjacent runs merged)."""
+    values: list[float] = []
+    quiet: list[tuple[float, float]] = []
+    for is_quiet, count in runs:
+        start = len(values) * WINDOW
+        values += [QUIET_DB if is_quiet else LOUD_DB] * count
+        if is_quiet:
+            end = len(values) * WINDOW
+            quiet[-1:] = (
+                [(quiet[-1][0], end)] if quiet and abs(quiet[-1][1] - start) < 1e-9 else [*quiet[-1:], (start, end)]
+            )
+    return make_levels(values, [False] * len(values)), quiet
+
+
+@given(runs=runs_strategy, min_seconds=st.floats(0.02, 2.0), padding=st.floats(0.0, 0.3))
+@settings(max_examples=300, deadline=None)
+def test_every_silence_is_quiet_and_every_long_quiet_run_is_found(
+    runs: list[tuple[bool, int]], min_seconds: float, padding: float
+) -> None:
+    levels, quiet = from_runs(runs)
+    criteria = SilenceCriteria(min_seconds=min_seconds, padding_seconds=padding, merge_gap_seconds=0.0,
+                               threshold_db=LIMIT_DB)  # fmt: skip
+    found = find_silences(levels, criteria)
+    # soundness: every silence lies inside one quiet run (padding only shrinks it), and reads as quiet
+    for silence in found:
+        assert any(lo - 1e-4 <= silence.start and silence.end <= hi + 1e-4 for lo, hi in quiet), silence
+        assert silence.level_db == pytest.approx(QUIET_DB)
+    # completeness: every quiet run at least min_seconds long, with something left after padding, is found
+    total = levels.seconds
+    for lo, hi in quiet:
+        cut_lo = lo if lo == 0 else lo + padding
+        cut_hi = hi if abs(hi - total) < 1e-9 else hi - padding
+        if hi - lo >= min_seconds + 1e-9 and cut_hi - cut_lo > 2e-4:
+            assert any(abs(s.start - cut_lo) <= 1e-4 and abs(s.end - cut_hi) <= 1e-4 for s in found), (lo, hi)
+    assert len(found) <= len(quiet)
+
+
+@given(runs=runs_strategy, shorter=st.floats(0.02, 1.0), extra=st.floats(0.0, 2.0), gap=st.floats(0.0, 0.3))
+@settings(max_examples=200, deadline=None)
+def test_a_longer_minimum_never_adds_silences(
+    runs: list[tuple[bool, int]], shorter: float, extra: float, gap: float
+) -> None:
+    levels, _ = from_runs(runs)
+
+    def found(minimum: float) -> set[tuple[float, float]]:
+        criteria = SilenceCriteria(min_seconds=minimum, padding_seconds=0.1, merge_gap_seconds=gap,
+                                   threshold_db=LIMIT_DB)  # fmt: skip
+        return {(s.start, s.end) for s in find_silences(levels, criteria)}
+
+    assert found(shorter + extra) <= found(shorter)
+
+
+def test_the_generated_runs_do_produce_silences() -> None:
+    """The point of the strategy: unlike random levels, these runs give silences to check."""
+    levels, quiet = from_runs([(False, 20), (True, 150), (False, 10), (True, 30), (False, 5)])
+    assert np.allclose(quiet, [(0.4, 3.4), (3.6, 4.2)])
+    found = find_silences(levels, SilenceCriteria(min_seconds=0.5, padding_seconds=0.1, threshold_db=LIMIT_DB))
+    assert [(s.start, s.end) for s in found] == [(0.5, 3.3), (3.7, 4.1)]

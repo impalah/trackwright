@@ -77,8 +77,9 @@ def test_the_tool(fake: FakeCubase, library: Path) -> None:
     with pytest.raises(PreconditionFailedError) as none:
         CubaseService(fake, WritePolicy()).library()
     assert none.value.code == "NO_LIBRARY"
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.library("delete")  # type: ignore[arg-type]
+    assert caught.value.code == "BAD_REQUEST"
     empty = CubaseService(fake, WritePolicy(), library_folders=[library / "fx" / "nothing"]).library()
     assert any("no licensed sounds" in n for n in empty.notes)
 

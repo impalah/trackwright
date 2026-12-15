@@ -171,8 +171,9 @@ def test_rename_track_rejections(service: CubaseService) -> None:
     with pytest.raises(PreconditionFailedError) as conflict:
         service.rename_track("POC-INSTR", "POC-TEST")
     assert conflict.value.code == "NAME_CONFLICT"
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.rename_track("POC-INSTR", "   ")
+    assert caught.value.code == "BAD_REQUEST"
 
 
 # ---------------------------------------------------------------- plugins
@@ -216,12 +217,15 @@ def test_select_track_is_navigation(readonly: CubaseService) -> None:
 
 
 def test_select_track_arguments(service: CubaseService, fake: FakeCubase) -> None:
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.select_track()
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         service.select_track("POC-TEST", "next")
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         service.select_track(step="up")
+    assert caught.value.code == "BAD_REQUEST"
     fake.selected = -1
     assert service.select_track(step="next").selected_before is None
 
@@ -257,14 +261,15 @@ def test_set_locators_in_seconds_go_through_the_cursor(service: CubaseService, f
 def test_set_position_dry_run_and_errors(service: CubaseService, fake: FakeCubase) -> None:
     assert service.set_position("cursor", "2.1.1.0", dry_run=True).after is None
     assert fake.transport["locator"] == "1. 1. 1.  0"
-    for args, kwargs in [
-        (("cursor", "bar two"), {}),
-        (("cursor", "2s"), {"unit": "seconds"}),
-        (("cursor", "2.1.1.0"), {"unit": "beats"}),
-        (("punch_in", "2.1.1.0"), {}),
+    for args, kwargs, code in [
+        (("cursor", "bar two"), {}, "BAD_TIME"),
+        (("cursor", "2s"), {"unit": "seconds"}, "BAD_TIME"),
+        (("cursor", "2.1.1.0"), {"unit": "beats"}, "BAD_REQUEST"),
+        (("punch_in", "2.1.1.0"), {}, "BAD_REQUEST"),
     ]:
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             service.set_position(*args, **kwargs)  # type: ignore[arg-type]
+        assert caught.value.code == code, (args, kwargs)
 
 
 def test_set_position_not_reached(service: CubaseService, fake: FakeCubase) -> None:
@@ -278,8 +283,9 @@ def test_set_tempo(service: CubaseService, fake: FakeCubase) -> None:
     out = service.set_tempo(100, dry_run=False)
     assert out.verified is True
     assert fake.tempo == 100
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.set_tempo(500)
+    assert caught.value.code == "OUT_OF_RANGE"
 
 
 def test_set_tempo_policy(readonly: CubaseService) -> None:

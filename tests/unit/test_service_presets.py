@@ -61,8 +61,9 @@ def test_without_a_preset(with_plugin: CubaseService, fake: FakeCubase) -> None:
 
 
 def test_errors(with_plugin: CubaseService, fake: FakeCubase) -> None:
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         with_plugin.plugin_preset("POC-TEST", 1, "sideways")  # type: ignore[arg-type]
+    assert caught.value.code == "BAD_REQUEST"
     with pytest.raises(PreconditionFailedError) as empty:
         with_plugin.plugin_preset("POC-TEST", 2, "next")
     assert empty.value.code == "EMPTY_SLOT"

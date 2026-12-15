@@ -81,8 +81,9 @@ def test_helpers_and_parameters() -> None:
     assert subtract([(0, 10)], [(2, 3), (5, 12)]) == [(0, 2), (3, 5)]
     assert subtract([(0, 1)], [(5, 6)]) == [(0, 1)]
     for bad in (DuckingParams(attenuation_db=5), DuckingParams(hold=-1)):
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             plan_spans([(1.0, 2.0)], bad)
+        assert caught.value.code == "BAD_REQUEST"
 
 
 spans = st.lists(st.tuples(st.floats(0, 300), st.floats(0.05, 20)).map(lambda p: (p[0], p[0] + p[1])), max_size=25)

@@ -151,10 +151,12 @@ def test_validation(service: CubaseService, args: tuple[str, str, str], code: st
 
 
 def test_bad_units(service: CubaseService) -> None:
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.edit_range("2", "30", "delete", unit="beats")
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         service.edit_range("dos", "3", "delete", unit="bars")
+    assert caught.value.code == "BAD_TIME"
 
 
 def test_policy_and_running_transport(fake: FakeCubase) -> None:

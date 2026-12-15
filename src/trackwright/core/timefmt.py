@@ -8,16 +8,24 @@ from __future__ import annotations
 import re
 
 SECONDS_TOLERANCE = 0.0015
-CLOCK = re.compile(r"^\s*(?:(\d+):)?(?:(\d+):)?(\d+(?:\.\d+)?)\s*$")
+CLOCK = re.compile(r"^\s*(?:([0-9]+):)?(?:([0-9]+):)?([0-9]+(?:\.[0-9]+)?)\s*$")
 
 
 def parse_seconds(text: str) -> float | None:
-    """'2', '2.5', '1:30', '0:01:30.250' → seconds; ``None`` when it is not a time."""
+    """'2', '2.5', '1:30', '0:01:30.250' → seconds; ``None`` when it is not a time.
+
+    TW-1718 (T-08): these times feed destructive edits, so a field after the first must be below 60 ("1:75"
+    and "0:99:99" are not times) and only ASCII digits count ("٣" is not 3). The first field has no limit:
+    "90" is 90 seconds and "75:00" is 75 minutes."""
     match = CLOCK.match(text)
     if match is None:
         return None
     first, second, seconds = match.groups()
     hours, minutes = (first, second) if second is not None else (None, first)
+    if minutes is not None and float(seconds) >= 60:
+        return None
+    if hours is not None and int(minutes or 0) >= 60:
+        return None
     return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds)
 
 

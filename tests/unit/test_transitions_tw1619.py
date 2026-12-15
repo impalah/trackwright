@@ -124,10 +124,12 @@ def test_the_tool(fake: FakeCubase, project: Path) -> None:
     far = svc.transition_plan(str(voice), "40", str(stinger))
     assert far.pause_end is None
     assert any("from 40" in n for n in far.notes)  # 15 s after the last phrase
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.transition_plan(str(voice), "soon", str(stinger))
-    with pytest.raises(NotFoundError):
+    assert caught.value.code == "BAD_TIME"
+    with pytest.raises(NotFoundError) as missing:
         svc.transition_plan(str(voice), "12", str(project / "none.wav"))
+    assert missing.value.code == "NOT_FOUND"
     silent = project / "silent.wav"
     sf.write(silent, np.zeros((RATE, 2)), RATE)
     with pytest.raises(PreconditionFailedError) as quiet:
@@ -148,7 +150,9 @@ def test_a_clip_render(fake: FakeCubase, project: Path) -> None:
     assert done.render is not None
     info = sf.info(done.render.file)
     assert (info.samplerate, info.frames) == (RATE, 2 * RATE)
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.render(file=str(stinger), process="clip", clip={"trim_end": 1.0, "fade_out": 2.0})
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.render(file=str(stinger), process="clip", clip={"loop": 1})
+    assert caught.value.code == "BAD_REQUEST"

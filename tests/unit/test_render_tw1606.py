@@ -1,4 +1,9 @@
-"""TW-1606: renders in Trackwright/renders/ with their provenance, imported back and owned."""
+"""TW-1606: renders in Trackwright/renders/ with their provenance, imported back and owned.
+
+Against the simulator (TW-1718, T-11): the import and the new track are the simulator's; what Cubase does was
+observed live in docs/verification.md, "2026-11-15 — TW-1606". Passing here proves Trackwright's logic, not Cubase's
+behaviour.
+"""
 
 from __future__ import annotations
 
@@ -207,8 +212,9 @@ def test_bad_requests(fake: FakeCubase, project: Path, export: Path, kwargs: dic
 
 
 def test_missing_source(fake: FakeCubase, project: Path) -> None:
-    with pytest.raises(NotFoundError):
+    with pytest.raises(NotFoundError) as caught:
         make(fake, project).render(file=str(project / "nope.wav"))
+    assert caught.value.code == "NOT_FOUND"
 
 
 def test_permissions_and_workspace(fake: FakeCubase, project: Path, export: Path, tmp_path: Path) -> None:
@@ -231,8 +237,9 @@ def test_permissions_and_workspace(fake: FakeCubase, project: Path, export: Path
     with pytest.raises(PreconditionFailedError) as no_renders:
         make(fake, project).render(file=str(export), dry_run=False)
     assert no_renders.value.code == "NO_WORKSPACE"
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         make(fake, project).render("other")  # type: ignore[arg-type]
+    assert caught.value.code == "BAD_REQUEST"
 
 
 # ---------------------------------------------------------------- import and ownership

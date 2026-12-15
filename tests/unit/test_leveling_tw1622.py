@@ -168,12 +168,15 @@ def test_the_tool_and_the_render(fake: FakeCubase, project: Path) -> None:
 
 def test_refusals(fake: FakeCubase, project: Path) -> None:
     svc = make(fake, project)
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.leveling_plan([])
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.leveling_plan([{"file": "x", "loud": 1}])
-    with pytest.raises(NotFoundError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(NotFoundError) as missing:
         svc.leveling_plan([{"file": str(project / "none.wav")}])
+    assert missing.value.code == "NOT_FOUND"
     quiet = write(project / "Mixdown" / "quiet.wav", np.zeros(RATE * 2))
     silent = svc.leveling_plan([{"file": str(quiet)}])
     assert any("no speech" in n for n in silent.notes)
@@ -184,5 +187,6 @@ def test_refusals(fake: FakeCubase, project: Path) -> None:
         {"x": 1},
     ]
     for bad in bads:
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             svc.render(file=str(quiet), process="level", level=bad)
+        assert caught.value.code == "BAD_REQUEST"

@@ -63,15 +63,17 @@ def test_device_root_found_by_scanning(service: CubaseService, fake: FakeCubase)
     fake.objects[7] = root
     assert service.get_project().signature is not None
     del fake.objects[7]
-    with pytest.raises(UnavailableError):
+    with pytest.raises(UnavailableError) as caught:
         service.get_project()
+    assert caught.value.code == "UNAVAILABLE"
     assert service.current_signature() is None
 
 
 def test_missing_transport(service: CubaseService, fake: FakeCubase) -> None:
     fake.studio["root"].children = [c for c in fake.studio["root"].children if c != fake.studio["transport"].id]
-    with pytest.raises(UnavailableError):
+    with pytest.raises(UnavailableError) as caught:
         service.get_project()
+    assert caught.value.code == "UNAVAILABLE"
     assert service.current_signature() is None
 
 

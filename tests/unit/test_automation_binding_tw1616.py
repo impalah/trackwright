@@ -1,4 +1,9 @@
-"""TW-1616: the automation controls follow a new selection a moment later; nothing acts on the wrong track."""
+"""TW-1616: the automation controls follow a new selection a moment later; nothing acts on the wrong track.
+
+Against the simulator (TW-1718, T-11): the lag before the controls follow the selection is the simulator's model of
+it; what Cubase does was observed live in docs/verification.md, "2026-11-16 — TW-1616". Passing here proves
+Trackwright's logic, not Cubase's behaviour.
+"""
 
 from __future__ import annotations
 

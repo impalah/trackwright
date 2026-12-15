@@ -83,8 +83,9 @@ def test_default_location_is_used_when_present() -> None:
 def test_invalid_files_are_rejected(tmp_path: Path, content: str) -> None:
     cfg = tmp_path / "bad.toml"
     cfg.write_text(content, encoding="utf-8")
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError) as caught:
         load_settings(cfg)
+    assert caught.value.code == "CONFIG_ERROR"
 
 
 def test_settings_are_immutable() -> None:
@@ -107,6 +108,7 @@ def test_default_paths_are_expanded_and_absolute() -> None:
 
 def test_missing_explicit_file_can_be_allowed(tmp_path: Path) -> None:
     missing = tmp_path / "new.toml"
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError) as caught:
         load_settings(missing, environ={})
+    assert caught.value.code == "CONFIG_ERROR"
     assert load_settings(missing, environ={}, missing_ok=True).source is None

@@ -167,8 +167,9 @@ def test_no_cache_without_permission_or_project(fake: FakeCubase, project: Path,
     assert out.source is not None
     assert list((project / "Trackwright" / "analysis").iterdir()) == []
     assert make(fake, None).measure_loudness(str(export)).cache == "off"
-    with pytest.raises(NotFoundError):
+    with pytest.raises(NotFoundError) as caught:
         make(fake, project).measure_loudness(str(project / "missing.wav"))
+    assert caught.value.code == "NOT_FOUND"
 
 
 def test_a_project_saved_after_the_export(fake: FakeCubase, project: Path, export: Path) -> None:

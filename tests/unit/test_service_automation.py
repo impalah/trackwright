@@ -145,8 +145,9 @@ def test_point_validation(service: CubaseService, points: list[tuple[str, float]
 
 def test_too_many_points(service: CubaseService) -> None:
     many = pts(*((f"{i}.1.1.0", 0.5) for i in range(1, 70)))
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.record_automation("POC-TEST", "volume", many)
+    assert caught.value.code == "BAD_REQUEST"
 
 
 def test_unknown_and_unbound_parameters(service: CubaseService) -> None:

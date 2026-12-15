@@ -41,7 +41,7 @@ class MusicMixin(AnalyzingMixin):
         if not result.loops:
             notes.append("no loop candidate with a good seam: the user can mark a region to repeat")
         if result.ending is None:
-            notes.append("no ending found (the music never falls below its typical level)")
+            notes.append("no ending found (shorter than 1 s, or never above -60 dBFS)")
         ending = result.ending
         return MusicAnalysisOut(
             file=str(path), sample_rate=info.rate, channels=info.channels, seconds=round(info.seconds, 4),

@@ -172,8 +172,9 @@ def test_refusals(fake: FakeCubase, svc: CubaseService, project: Path, tmp_path:
         with pytest.raises(PreconditionFailedError) as exc:
             svc.final_qc(str(path), **kwargs)
         assert exc.value.code == code
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.final_qc("relative.wav")
+    assert caught.value.code == "BAD_REQUEST"
     closed = CubaseService(fake, WritePolicy(analysis=True), launcher=Launcher([str(project)]))  # type: ignore[arg-type]
     with pytest.raises(PolicyError) as disabled:
         closed.final_qc(str(path), targets=[], report=True)

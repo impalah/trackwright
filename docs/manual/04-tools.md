@@ -289,7 +289,7 @@ Where one track's events start and end (TW-1610). The API cannot read events, so
 Designed for podcast editing: it works in **seconds** and the time signature does not matter.
 
 - **Input:**
-  - `start` and `end`: seconds (`"2"`, `"2.5"`, `"1:30"`, `"0:01:30.250"`) or bars with `unit: "bars"`;
+  - `start` and `end`: seconds (`"2"`, `"2.5"`, `"1:30"`, `"0:01:30.250"`; after the first field, minutes and seconds below 60 and ASCII digits only, so `"1:75"` is refused, TW-1718) or bars with `unit: "bars"`;
   - `action`:
 
     | Action | Effect |

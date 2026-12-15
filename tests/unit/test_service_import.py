@@ -85,8 +85,9 @@ def test_errors(importer: CubaseService, fake: FakeCubase, tmp_path: Path) -> No
     with pytest.raises(NotFoundError) as missing:
         importer.import_audio("start", "POC-TEST", "150", file=str(tmp_path / "nope.wav"))
     assert missing.value.code == "NOT_FOUND"
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         importer.import_audio("confirm", "POC-TEST", "150")
+    assert caught.value.code == "BAD_REQUEST"
     fake.studio_param("transport", "start").value = 1
     with pytest.raises(PreconditionFailedError) as running:
         importer.import_audio("start", "POC-TEST", "150", dry_run=False)

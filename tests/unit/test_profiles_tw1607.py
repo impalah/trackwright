@@ -110,8 +110,9 @@ def test_toml_round_trip() -> None:
 
 def test_show_names() -> None:
     for bad in ("", "../x", "a b", "x" * 65, ".hidden"):
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             check_show_name(bad)
+        assert caught.value.code == "BAD_REQUEST"
 
 
 # ---------------------------------------------------------------- the tool
@@ -167,8 +168,9 @@ def test_a_show_given_explicitly_wins_and_unknown_targets_are_noted(
     assert out.show == "other"
     assert any("the episode names the show 'demo'" in n for n in out.notes)
     assert any("unknown delivery target 'nowhere'" in n for n in out.notes)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(NotFoundError) as caught:
         svc.profile()  # the episode's show 'demo' does not exist
+    assert caught.value.code == "NOT_FOUND"
 
 
 def test_refusals(fake: FakeCubase, tmp_path: Path, project: Path) -> None:

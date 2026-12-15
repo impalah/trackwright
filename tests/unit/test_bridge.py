@@ -123,8 +123,9 @@ def test_client_maps_errors(running: tuple[BridgeClient, FakeHost, BridgeServer]
     with pytest.raises(RequestTimeoutError) as timeout:
         client.call("da.param.set", {"value": "late"})
     assert timeout.value.outcome_unknown is True
-    with pytest.raises(StaleSessionError):
+    with pytest.raises(StaleSessionError) as caught:
         client.call("da.params", {"stale": True})
+    assert caught.value.code == "STALE_SESSION"
 
 
 def test_line_too_long_and_invalid_json(running: tuple[BridgeClient, FakeHost, BridgeServer]) -> None:

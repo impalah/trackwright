@@ -50,8 +50,9 @@ def test_validation(service: CubaseService, settings: dict[str, bool | int], cod
 
 def test_missing_object(service: CubaseService, fake: FakeCubase) -> None:
     fake.studio["root"].children.remove(fake.studio["metronome"].id)
-    with pytest.raises(UnavailableError):
+    with pytest.raises(UnavailableError) as caught:
         service.set_project({"click_level": 10})
+    assert caught.value.code == "UNAVAILABLE"
 
 
 def test_policy(fake: FakeCubase) -> None:

@@ -1,4 +1,9 @@
-"""TW-1610: the event edges of one track, probed and with the cursor and the selection put back."""
+"""TW-1610: the event edges of one track, probed and with the cursor and the selection put back.
+
+Against the simulator (TW-1718, T-11): the event edges come from the simulator's model of a track's events, which
+the API cannot read; what Cubase does was observed live in docs/verification.md, "2026-11-15 — TW-1610 and TW-1609".
+Passing here proves Trackwright's logic, not Cubase's behaviour.
+"""
 
 from __future__ import annotations
 
@@ -41,10 +46,12 @@ def test_a_window_and_a_limit(svc: CubaseService) -> None:
 
 
 def test_refusals(svc: CubaseService, fake: FakeCubase) -> None:
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.track_edges("POC-TEST", limit=0)
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.track_edges("POC-TEST", start="soon")
+    assert caught.value.code == "BAD_TIME"
     fake.studio_param("transport", "start").value = 1
     with pytest.raises(PreconditionFailedError) as running:
         svc.track_edges("POC-TEST")

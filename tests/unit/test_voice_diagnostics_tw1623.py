@@ -164,5 +164,33 @@ def test_the_tool(fake: FakeCubase, tmp_path: Path) -> None:
     silent = tmp_path / "silent.wav"
     sf.write(silent, np.zeros((RATE, 2)), RATE)
     assert any("no speech" in n for n in svc.voice_diagnostics(str(silent)).notes)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(NotFoundError) as caught:
         svc.voice_diagnostics(str(tmp_path / "none.wav"))
+    assert caught.value.code == "NOT_FOUND"
+
+
+def _diagnose(path: Path, x: np.ndarray) -> VoiceDiagnosis:
+    sf.write(path, np.column_stack([x, x]), RATE, subtype="FLOAT")
+    speech = detect_speech(path, SpeechCriteria())
+    return diagnose(path, [(r.start, r.end) for r in speech.regions], speech.noise_floor_db, speech.speech_level_db)
+
+
+def test_60_hz_mains_and_a_moderate_click_rate(tmp_path: Path) -> None:
+    """TW-1718 (T-10): the 60 Hz series (only 50 Hz was injected), and the `moderate` click grade (5 to 10 a
+    minute: four clicks in 40 s are 6)."""
+    rng = np.random.default_rng(0)
+    base, regions = synthetic_voice(rng)
+    t = np.arange(len(base)) / RATE
+    floor = 0.0005 * rng.standard_normal(len(t))
+    hum = finding(_diagnose(tmp_path / "hum60.wav", base + floor + sum(
+        0.003 / k * np.sin(2 * np.pi * 60 * k * t) for k in range(1, 5))), "hum")  # fmt: skip
+    assert hum.detected
+    assert (hum.measures["mains_hz"], hum.measures["measured_on"]) == (60, "pauses")
+    clicks = base + floor
+    for a, b in regions[:4]:
+        j = int((a + (b - a) / 2) * RATE)
+        clicks[j] += 0.3
+        clicks[j + 1] -= 0.25
+    found = finding(_diagnose(tmp_path / "few-clicks.wav", clicks), "clicks")
+    assert found.measures["count"] == 4
+    assert found.severity == "moderate"

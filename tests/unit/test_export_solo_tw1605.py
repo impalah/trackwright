@@ -1,4 +1,9 @@
-"""TW-1605: exporting some tracks alone, with every solo restored afterwards whatever happens."""
+"""TW-1605: exporting some tracks alone, with every solo restored afterwards whatever happens.
+
+Against the simulator (TW-1718, T-11): the export dialog and the solo states are the simulator's; what Cubase does
+was observed live in docs/verification.md, "2026-11-15 — TW-1605". Passing here proves Trackwright's logic, not
+Cubase's behaviour.
+"""
 
 from __future__ import annotations
 

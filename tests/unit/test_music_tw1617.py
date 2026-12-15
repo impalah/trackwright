@@ -55,6 +55,7 @@ def test_tempo_beats_and_whole_pattern_loops(bpm: float) -> None:
     result = analyze(song(bpm), RATE)
     beat, bar = 60 / bpm, 240 / bpm
     assert result.tempo.bpm == pytest.approx(bpm, abs=0.1)
+    assert len(result.tempo.beats) >= 0.9 * result.seconds / beat  # TW-1718 (T-09): the all() below is not empty
     assert all(abs(b - round(b / beat) * beat) < 0.01 for b in result.tempo.beats)  # on the kicks, within 10 ms
     best = result.loops[0]
     # the chords change every bar: only whole patterns (4 bars) seam without a harmonic jump
@@ -154,12 +155,40 @@ def test_the_analysis_and_the_bed_render(fake: FakeCubase, tmp_path: Path) -> No
         {**bed, "loop_end": bed["loop_start"] + 1.0, "crossfade": 1.0},  # TW-1714: not longer than its crossfade
         {**bed, "colour": 1},
     ):
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             svc.render(file=str(music), process="bed", bed=bad)
-    with pytest.raises(PreconditionFailedError):
+        assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.render(file=str(music), process="bed")
-    with pytest.raises(PreconditionFailedError):
+    assert caught.value.code == "BAD_REQUEST"
+    with pytest.raises(PreconditionFailedError) as caught:
         svc.render(file=str(music), process="bed", bed={**bed, "ending_start": 500.0})
+    assert caught.value.code == "BAD_REQUEST"
     jumped = svc.render(file=str(music), process="bed", bed={**bed, "ending_start": out.ending.start})
     assert jumped.render is not None
     assert jumped.render.seconds <= 90.0
+
+
+def test_no_beat_no_loop_and_no_ending(fake: FakeCubase, tmp_path: Path) -> None:
+    """TW-1718 (T-10): the three notes of the tool, on 5 s of noise under -60 dBFS: no periodic onsets, too
+    short for a loop of 4 s with a second on each side, and never above the level an ending is measured from.
+    (A steady drone is not such a case: its spectral flux is small but periodic and reads as a beat, E17.)"""
+    noise = 0.0005 * np.random.default_rng(5).standard_normal(5 * RATE)
+    path = tmp_path / "Mixdown" / "hiss.wav"
+    path.parent.mkdir()
+    sf.write(path, np.column_stack([noise, noise]), RATE, subtype="FLOAT")
+    out = CubaseService(fake, WritePolicy(analysis=True)).music_analysis(str(path))
+    assert (out.beats, out.first_beat, out.loops, out.ending) == (0, None, [], None)
+    assert out.notes == [
+        "no clear beat: loop lengths are whole seconds, not bars; check them by ear",
+        "no loop candidate with a good seam: the user can mark a region to repeat",
+        "no ending found (shorter than 1 s, or never above -60 dBFS)",
+    ]
+
+
+def test_noise_has_no_usable_beat() -> None:
+    """Steady noise: the onsets have no period, so a tempo may be named but with no beat grid."""
+    noise = 0.1 * np.random.default_rng(3).standard_normal(20 * RATE)
+    tempo = estimate_tempo(noise, RATE)
+    assert tempo.beats == []
+    assert tempo.confidence < 0.3

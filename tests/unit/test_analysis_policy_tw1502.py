@@ -48,11 +48,13 @@ def test_loaded_from_toml(tmp_path: Path) -> None:
     settings = load_settings(config)
     assert (settings.analysis.enabled, settings.analysis.max_seconds) == (True, 7200.0)
     config.write_text("[analysis]\nmax_seconds = 0\n", encoding="utf-8")
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError) as caught:
         load_settings(config)
+    assert caught.value.code == "CONFIG_ERROR"
     config.write_text("[analysis]\nenable = true\n", encoding="utf-8")  # a typo is not ignored
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError) as caught:
         load_settings(config)
+    assert caught.value.code == "CONFIG_ERROR"
 
 
 def test_status_reports_it(fake: object) -> None:

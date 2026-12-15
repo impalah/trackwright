@@ -38,8 +38,9 @@ def test_run_command_refuses_keys_with_a_dedicated_tool(fake: FakeCubase, key: s
 
 def test_file_save_cannot_bypass_the_save_switch(fake: FakeCubase) -> None:
     service = make(fake, enabled=True, save=False)
-    with pytest.raises(PreconditionFailedError):
+    with pytest.raises(PreconditionFailedError) as caught:
         service.run_command("file.save", dry_run=False)
+    assert caught.value.code == "USE_DEDICATED_TOOL"
     assert fake.fired == []
 
 

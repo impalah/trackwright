@@ -78,22 +78,25 @@ def test_preview_refusals(fake: FakeCubase, project: Path) -> None:
     other = project / "Mixdown" / "d.wav"
     sf.write(other, np.zeros((44100, 2)), 44100)
     svc = make(fake, project)
-    for sources, start, end in (
-        ([], "0", "1"),
-        ([{"file": str(clip), "volume": 1}], "0", "1"),
-        ([{"file": str(clip)}], "5", "1"),
-        ([{"file": str(clip)}], "0", "500"),
-        ([{"file": str(clip)}], "soon", "1"),
+    for sources, start, end, code in (
+        ([], "0", "1", "BAD_REQUEST"),
+        ([{"file": str(clip), "volume": 1}], "0", "1", "BAD_REQUEST"),
+        ([{"file": str(clip)}], "5", "1", "BAD_REQUEST"),
+        ([{"file": str(clip)}], "0", "500", "BAD_REQUEST"),
+        ([{"file": str(clip)}], "soon", "1", "BAD_TIME"),
     ):
-        with pytest.raises(PreconditionFailedError):
+        with pytest.raises(PreconditionFailedError) as caught:
             svc.preview(sources, start=start, end=end)
-    with pytest.raises(NotFoundError):
+        assert caught.value.code == code, (sources, start, end)
+    with pytest.raises(NotFoundError) as missing:
         svc.preview([{"file": str(clip.with_name("nope.wav"))}], start="0", end="1")
+    assert missing.value.code == "NOT_FOUND"
     with pytest.raises(PreconditionFailedError) as rates:
         svc.preview([{"file": str(clip)}, {"file": str(other)}], start="0", end="1", dry_run=False)
     assert rates.value.code == "BAD_AUDIO"
-    with pytest.raises(PolicyError):
+    with pytest.raises(PolicyError) as refused:
         make(fake, project, workspace=False).preview([{"file": str(clip)}], start="0", end="1")
+    assert refused.value.code == "WORKSPACE_DISABLED"
 
 
 def test_an_edit_lists_what_it_changes(fake: FakeCubase, project: Path, voice: Path) -> None:
@@ -129,5 +132,6 @@ def test_silent_sources_and_moments_are_pointed_out(fake: FakeCubase, project: P
     )
     assert out.levels_db[1] is None
     assert any("music.wav (+0 dB) is silent" in n for n in out.notes)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(NotFoundError) as caught:
         svc.ducking_plan({"voice_file": str(voice)}, music_file=str(project / "missing.wav"))
+    assert caught.value.code == "NOT_FOUND"
