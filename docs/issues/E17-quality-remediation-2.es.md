@@ -189,7 +189,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1713 Una caché de análisis que sigue a los algoritmos
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15). `ANALYSIS_VERSIONS` (silences, speech, loudness, music) entra en cada clave de la caché, así que nunca se sirven resultados de una versión anterior; las claves de silencios y voz son `asdict()` de sus criterios; el tamaño y el `mtime_ns` se comprueban otra vez tras calcular y no se guarda nada si el archivo cambió (`cache: "off"`). `tests/unit/analysis_versions.json` registra la versión de cada tipo y el hash de los módulos de los que depende (`ANALYSIS_SOURCES`); `test_cache_versions_tw1713.py` falla cuando cambian sin subir la versión (comprobado tocando `reader.py`). La guía de desarrollo explica el procedimiento. La primera ejecución tras este cambio recalcula una vez cada análisis en caché (las claves cambiaron)
 - **Prioridad:** 2
 - **Hallazgos:** D-10, T-03, A-17.
 - **Alcance:**

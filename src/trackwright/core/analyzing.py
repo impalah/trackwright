@@ -8,6 +8,7 @@ Read-only and outside Cubase: nothing is sent to the script. Needs ``[analysis] 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypeVar
@@ -105,13 +106,7 @@ class AnalyzingMixin(ServiceBase):
             merge_gap_seconds=merge_gap_seconds,
         )
         criteria.check()
-        parameters = {
-            "min_seconds": min_seconds,
-            "above_floor_db": above_floor_db,
-            "threshold_db": threshold_db,
-            "padding_seconds": padding_seconds,
-            "merge_gap_seconds": merge_gap_seconds,
-        }
+        parameters = asdict(criteria)  # TW-1713: every criterion, never a hand-written subset
         return self._cached(
             "silences", path, origin, parameters=parameters, model=AnalysisOut,
             compute=lambda: self._silences(path, origin, criteria), items="silences", offset=offset, limit=limit,
@@ -236,7 +231,9 @@ class AnalyzingMixin(ServiceBase):
         state: AnalysisCacheState = "hit"
         if out is None:
             out = compute()
-            stored = cache.put(key, out.model_dump(mode="json", exclude={"source", "cache"}))
+            after = path.stat()  # TW-1713: a file rewritten while it was analyzed must not be cached under its old hash
+            unchanged = (after.st_size, after.st_mtime_ns) == (identity.size, identity.modified_ns)
+            stored = cache.put(key, out.model_dump(mode="json", exclude={"source", "cache"})) if unchanged else None
             state = "stored" if stored is not None else "off"
         seconds = float(getattr(out, "seconds", 0.0))
         out.source = audio_source(identity, origin, seconds, folder)  # type: ignore[attr-defined]
@@ -290,14 +287,7 @@ class AnalyzingMixin(ServiceBase):
             faint_db=faint_db,
         )
         criteria.check()
-        parameters = {
-            "on_db": on_db,
-            "off_db": off_db,
-            "hangover": hangover,
-            "merge_gap": merge_gap,
-            "min_region": min_region,
-            "faint_db": faint_db,
-        }
+        parameters = asdict(criteria)  # TW-1713: every criterion, never a hand-written subset
         return self._cached(
             "speech", path, origin, parameters=parameters, model=SpeechOut,
             compute=lambda: self._speech(path, origin, criteria), items="regions", offset=offset, limit=limit,

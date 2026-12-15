@@ -128,6 +128,10 @@ Las escrituras se restauran al terminar. Estos tests usan tu configuración real
 8. `scripts/check.sh` en verde y commit que cite la issue.
 
 
+## Cambiar un análisis
+
+Los resultados de los análisis se guardan en la caché `Trackwright/analysis/` de cada proyecto, con una clave que incluye la versión del tipo (`ANALYSIS_VERSIONS` en `analysis/cache.py`, TW-1713). Cuando un cambio en un módulo del que depende un análisis (`ANALYSIS_SOURCES`) puede alterar sus resultados, sube la versión de ese tipo, para que nunca se sirvan resultados guardados por el código anterior; después registra la nueva versión y el hash de los módulos en `tests/unit/analysis_versions.json`. `tests/unit/test_cache_versions_tw1713.py` falla hasta que se hacen ambas cosas (un cambio que no puede alterar resultados, como un comentario, solo necesita el hash nuevo).
+
 ## Mutation testing
 
 `make mutation` ejecuta mutmut 3 (con `uv run --with`, no es una dependencia del proyecto) sobre los módulos de seguridad listados en `[tool.mutmut]` de `pyproject.toml`: `protocol`, `core/policy`, `core/refs`, `ops`, `host` y `hostport`. Tarda un par de minutos; ejecútalo antes de publicar, no en cada push. Después:

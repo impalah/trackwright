@@ -128,6 +128,10 @@ Writes are restored at the end. These tests use your real configuration: they do
 8. `scripts/check.sh` green and a commit that cites the issue.
 
 
+## Changing an analysis
+
+Analysis results are cached in each project's `Trackwright/analysis/` under a key that includes the kind's version (`ANALYSIS_VERSIONS` in `analysis/cache.py`, TW-1713). When a change to a module an analysis depends on (`ANALYSIS_SOURCES`) can alter its results, bump that kind's version, so results cached by the old code are never served; then record the new version and the modules' hash in `tests/unit/analysis_versions.json`. `tests/unit/test_cache_versions_tw1713.py` fails until both are done (a change that cannot alter results, such as a comment, only needs the new hash).
+
 ## Mutation testing
 
 `make mutation` runs mutmut 3 (through `uv run --with`, not a project dependency) on the safety modules listed in `[tool.mutmut]` of `pyproject.toml`: `protocol`, `core/policy`, `core/refs`, `ops`, `host` and `hostport`. It takes a couple of minutes; run it before a release, not on every push. Then:

@@ -189,7 +189,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1713 Analysis cache that follows the algorithms
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `ANALYSIS_VERSIONS` (silences, speech, loudness, music) enters every cache key, so results of an older version are never served; silence and speech keys are `asdict()` of their criteria; size and `mtime_ns` are checked again after computing and nothing is stored if the file changed (`cache: "off"`). `tests/unit/analysis_versions.json` records each kind's version and the hash of the modules it depends on (`ANALYSIS_SOURCES`); `test_cache_versions_tw1713.py` fails when they change without a bump (checked by touching `reader.py`). The development guide explains the procedure. The first run after this change recomputes every cached analysis once (the keys changed)
 - **Priority:** 2
 - **Findings:** D-10, T-03, A-17.
 - **Scope:**

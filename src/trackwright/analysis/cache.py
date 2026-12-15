@@ -25,6 +25,17 @@ from trackwright.workspace import atomic_write, file_lock
 
 HASHES = "hashes.json"
 CACHE_VERSION = 1
+ANALYSIS_VERSIONS = {"silences": 1, "speech": 1, "loudness": 1, "music": 1}
+"""TW-1713 (D-10): bump a kind's version whenever its results change (an algorithm, a default, a constant):
+results cached by an older version are then never served. ``tests/unit/test_cache_versions_tw1713.py`` fails when
+a module an analysis depends on changes without a bump here."""
+ANALYSIS_SOURCES = {
+    "silences": ("detect.py", "reader.py"),
+    "speech": ("speech.py", "reader.py"),
+    "loudness": ("loudness.py", "reader.py"),
+    "music": ("music.py", "reader.py"),
+}
+"""The modules of ``trackwright.analysis`` each kind's results depend on."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +59,10 @@ def _sha256(path: Path) -> str:
 
 
 def cache_key(kind: str, sha256: str, parameters: JsonObject) -> str:
-    canonical = json.dumps({"v": CACHE_VERSION, "kind": kind, "sha": sha256, "p": parameters}, sort_keys=True)
+    version = ANALYSIS_VERSIONS[kind]
+    canonical = json.dumps(
+        {"v": CACHE_VERSION, "kind": kind, "av": version, "sha": sha256, "p": parameters}, sort_keys=True
+    )
     return f"{kind}-{hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:20]}"
 
 
