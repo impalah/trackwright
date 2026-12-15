@@ -70,6 +70,47 @@ def channel_weights(channels: int) -> npt.NDArray[np.float64]:
     return np.ones(channels)
 
 
+class TruePeak:
+    """The largest absolute value of the signal oversampled ``OVERSAMPLE`` times, over a file read in blocks.
+
+    TW-1716 (A-04): each oversampled value depends on about ten input samples on either side, so the values
+    near a block's end wait for the next block: the last ``MARGIN`` input samples are carried over with
+    ``MARGIN`` more before them as context, and only values whose filter support is complete are counted. At
+    the end of the file the rest is counted with zeros after it, as when the whole file is oversampled at once.
+    """
+
+    MARGIN = 32  # input samples; the polyphase filter reaches 10 on either side at 4x
+
+    def __init__(self, channels: int) -> None:
+        self.carry = np.zeros((0, channels))
+        self.start = 0  # the file sample where ``carry`` begins
+        self.counted = 0  # the file samples whose oversampled values are counted
+        self.peak = 0.0
+
+    def _count(self, up: npt.NDArray[np.float64], start: int, end: int) -> None:
+        """Count the oversampled values of the file samples ``self.counted`` to ``end`` (``up`` from ``start``)."""
+        if end > self.counted:
+            values = up[(self.counted - start) * OVERSAMPLE : (end - start) * OVERSAMPLE]
+            self.peak = max(self.peak, float(np.abs(values).max(initial=0.0)))
+            self.counted = end
+
+    def feed(self, block: npt.NDArray[np.float64]) -> None:
+        joined = np.concatenate([self.carry, block])
+        up = signal.resample_poly(joined, OVERSAMPLE, 1, axis=0)
+        end = self.start + len(joined)
+        self._count(up, self.start, end - self.MARGIN)
+        keep = min(len(joined), end - self.counted + self.MARGIN)  # what is not counted yet, and its context
+        self.carry, self.start = joined[len(joined) - keep :], end - keep
+
+    def finish(self) -> float:
+        """The true peak (linear), once every block has been fed."""
+        if len(self.carry):
+            self._count(
+                signal.resample_poly(self.carry, OVERSAMPLE, 1, axis=0), self.start, self.start + len(self.carry)
+            )
+        return self.peak
+
+
 def _windows(steps: npt.NDArray[np.float64], weights: npt.NDArray[np.float64], size: int) -> npt.NDArray[np.float64]:
     """Weighted mean power of every window of ``size`` consecutive 100 ms steps (one per step)."""
     if len(steps) < size:
@@ -101,17 +142,11 @@ def measure_loudness(path: Path) -> Loudness:
     framer = Framer(frames.size)
     steps: list[npt.NDArray[np.float64]] = []
     sample_peak = 0.0
-    true_peak = 0.0
-    overlap = 64  # input samples carried over so the oversampling filter has history at block edges
-    history = np.zeros((0, channels))
+    peaks = TruePeak(channels)
     block = max(frames.size, round(rate * READ_SECONDS) // frames.size * frames.size)
     for data in iter_blocks(path, info, block):  # TW-1715 (A-06): a NaN or inf sample is BAD_AUDIO, with its time
         sample_peak = max(sample_peak, float(np.abs(data).max(initial=0.0)))
-        joined = np.concatenate([history, data])
-        up = signal.resample_poly(joined, OVERSAMPLE, 1, axis=0)
-        fresh = up[len(history) * OVERSAMPLE :]
-        true_peak = max(true_peak, float(np.abs(fresh).max(initial=0.0)))
-        history = joined[-overlap:]
+        peaks.feed(data)
         filtered = weighting(data)
         rows = framer.cut(filtered * filtered)
         if len(rows):
@@ -135,7 +170,7 @@ def measure_loudness(path: Path) -> Loudness:
         short_term_max_lufs=round(short, 2) if short > ABSOLUTE_GATE else None,
         loudness_range_lu=lra,
         sample_peak_dbfs=round(amplitude_db(sample_peak), 2),
-        true_peak_dbtp=round(amplitude_db(max(true_peak, sample_peak)), 2),
+        true_peak_dbtp=round(amplitude_db(max(peaks.finish(), sample_peak)), 2),
         step_seconds=frames.seconds,
         short_term=np.array([lufs(float(p)) for p in shorts]) if shorts.size else np.zeros(0),
     )

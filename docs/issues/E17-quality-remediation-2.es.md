@@ -233,7 +233,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1716 Pico real a través de los bordes de bloque
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15). `loudness.TruePeak`: cada bloque se sobremuestrea con las últimas 64 muestras del anterior delante; solo cuentan los valores de muestras con 32 muestras de contexto a cada lado, el resto espera al bloque siguiente, y el final del archivo cuenta con ceros detrás, como al sobremuestrear el archivo entero de una vez. Antes, los valores junto a cada borde de 10 s se calculaban con ceros tras el bloque: un desplazamiento de continua de 0,9 leía +0,17 dBTP en vez de −0,91. La versión de caché de loudness pasa a 4. Pruebas: `tests/unit/test_true_peak_tw1716.py`: continua, 20 Hz y continua más 30 Hz a través de tres bordes de bloque coinciden con el sobremuestreo del archivo entero a menos de 0,01 dB a 44,1 y 48 kHz (fallan sin margen y con un margen de 4); senos con picos entre muestras hasta un cuarto de la frecuencia dentro de la tolerancia de Tech 3341 para el pico real (+0,2/−0,4 dB); un archivo de cinco muestras y otro que acaba siete muestras dentro de un bloque; la secuencia del caso 5 de Tech 3341 a ambas frecuencias (−23,0 LUFS). Los archivos de prueba de pico real de la EBU no están en el repositorio: los casos de pico real son aquí señales analíticas, no esos archivos.
 - **Prioridad:** 3
 - **Hallazgos:** A-04.
 - **Alcance:** guardar las últimas muestras de entrada de cada bloque para el siguiente y dar solo las salidas sobremuestreadas cuyo filtro tenga soporte completo; tratar el final del archivo aparte.

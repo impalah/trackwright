@@ -233,7 +233,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1716 True peak across block edges
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `loudness.TruePeak`: each block is oversampled with the previous block's last 64 samples in front; only the values of samples with 32 samples of context on both sides are counted, the rest waits for the next block, and the end of the file is counted with zeros after it, as when the whole file is oversampled at once. Before, the values near each 10 s edge were computed with zeros after the block: a DC offset of 0.9 read +0.17 dBTP instead of −0.91. The loudness cache version is now 4. Tests: `tests/unit/test_true_peak_tw1716.py`: DC, 20 Hz and DC plus 30 Hz across three block edges equal a whole-file oversampling within 0.01 dB at 44.1 and 48 kHz (they fail with no margin, and with a margin of 4); sines with peaks between samples up to a quarter of the rate within the Tech 3341 tolerance for true peak (+0.2/−0.4 dB); a five-sample file and one ending seven samples into a block; the sequence of Tech 3341 case 5 at both rates (−23.0 LUFS). The EBU's own true-peak test files are not in the repository: the true-peak cases here are analytic signals, not those files.
 - **Priority:** 3
 - **Findings:** A-04.
 - **Scope:** keep the last input samples of each block for the next one and report only the oversampled outputs whose filter support is complete; handle the end of the file separately.

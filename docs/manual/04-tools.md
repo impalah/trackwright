@@ -409,7 +409,7 @@ Loudness as delivery specifications state it, measured as ITU-R BS.1770 and EBU 
   | `integrated_lufs` | Integrated loudness: 400 ms blocks, gated at −70 LUFS and 10 LU below their mean. `null` for silence or a file under 400 ms. |
   | `momentary_max_lufs`, `short_term_max_lufs` | The loudest 400 ms block and the loudest 3 s window. |
   | `loudness_range_lu` | Loudness range (EBU Tech 3342): spread of the short-term values between their 10th and 95th percentiles. `null` under about 3 s. |
-  | `sample_peak_dbfs`, `true_peak_dbtp` | The largest sample, and the peak of the signal oversampled 4× (what a ceiling such as −1 dBTP refers to). |
+  | `sample_peak_dbfs`, `true_peak_dbtp` | The largest sample, and the peak of the signal oversampled 4× (what a ceiling such as −1 dBTP refers to); read in blocks, it equals the whole file oversampled at once (TW-1716). |
 - **Mono files** are measured as one channel: they read 3 dB lower than the same signal on two channels (a note says so).
 - **Channel weights** (TW-1715): a file does not say where its channels go, so the weights of BS.1770 (L R C LFE Ls Rs: 1, 1, 1, 0, 1.41, 1.41) apply where the usual order is unambiguous: six channels are 5.1 and five are 5.0 (L R C Ls Rs); any other layout weighs every channel 1.0.
 - **Checked against** the test signals of EBU Tech 3341 (integrated loudness, gating; ±0.1 LU) and Tech 3342 (loudness range; ±1 LU), the coefficient tables of BS.1770 at 48 kHz, and an independent implementation (pyloudnorm, ±0.1 LU).

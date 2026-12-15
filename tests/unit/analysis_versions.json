@@ -1,7 +1,7 @@
 {
   "loudness": {
-    "sources_sha256": "0152d82fb47d14b3d047d6b8bf273f86c85f41c70a7b2c38c8f28416f88c9df9",
-    "version": 3
+    "sources_sha256": "96f98f943afe9eeadb81ceb2505aa5e3219613b918dea1955848660e251a870e",
+    "version": 4
   },
   "music": {
     "sources_sha256": "61c2b1d6405ab1e0267877626e29c8cfafb63b8fd19519dc08fd179f5a09cc56",
