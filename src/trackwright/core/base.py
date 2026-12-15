@@ -199,8 +199,9 @@ class ServiceBase:
         self._sleep = sleep
         self._settle_timeout = settle_timeout
         self._local = threading.local()
-        self._import_baselines: dict[float, tuple[int, list[float]]] = {}  # TW-1403: edges before an import
-        # TW-1605: solo changes made by an export's start phase, undone by its confirm or cancel phase
+        self._import_baselines: dict[float, tuple[str, list[float]]] = {}  # TW-1403: edges before an import, by uid
+        # TW-1605: solo changes made by an export's start phase, undone by its confirm or cancel phase; every start
+        # of this server is recorded, also without solo changes, so a confirm knows whether it lost track (TW-1706)
         self._export_solo: dict[float, list[SoloChange]] = {}
         self._speech_memo: dict[tuple[str, int, int], SpeechActivity] = {}  # TW-1615: the voice's regions, one version
         self._speech_lock = threading.Lock()  # TW-1703 (D-19): tools run in several threads

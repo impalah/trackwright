@@ -68,7 +68,7 @@ class HostClient:
         self.unsolicited: deque[JsonObject] = deque(maxlen=_HISTORY)
         self.duplicate_responses = 0
         self.protocol_errors: deque[str] = deque(maxlen=_HISTORY)
-        self.session_changes: list[JsonObject] = []
+        self.session_changes: deque[JsonObject] = deque(maxlen=_HISTORY)  # TW-1706 (I-11): bounded
 
     # ------------------------------------------------------------------ lifecycle
     def open(self) -> None:
@@ -254,6 +254,6 @@ class HostClient:
             "unsolicited": len(self.unsolicited),
             "duplicate_responses": self.duplicate_responses,
             "protocol_errors": list(self.protocol_errors)[-10:],
-            "session_changes": self.session_changes[-10:],
+            "session_changes": list(self.session_changes)[-10:],
             "transport": self.transport.stats(),
         }

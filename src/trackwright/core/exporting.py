@@ -21,6 +21,9 @@ from trackwright.core.timefmt import format_seconds
 from trackwright.errors import PreconditionFailedError, TrackwrightError
 
 DURATION_TOLERANCE = 0.15
+MAX_EXPORTS = 32
+"""Export starts remembered for their confirm (TW-1706, I-11): the oldest are forgotten beyond this."""
+EXPORT_MEMORY_SECONDS = 24 * 3600
 LOSSY_SUFFIXES = frozenset({".mp3", ".m4a", ".ogg"})
 
 
@@ -76,7 +79,10 @@ class ExportMixin(RangeMixin):
     ) -> ExportOut:
         if phase == "confirm":
             out = self._confirm_export(since, expected_seconds, folder)
-            self._restore_solo(out)
+            if out.status == "done":  # TW-1706 (D-03): an early confirm keeps the solo the export still needs
+                self._restore_solo(out)
+            else:
+                self._still_soloed(out)
             return out
         if phase == "cancel":
             if since is None:
@@ -135,10 +141,28 @@ class ExportMixin(RangeMixin):
                 except TrackwrightError:
                     out.notes.append(f"could not restore the solo of {change.name}")
             raise
+        self._remember_export(out.since or 0.0, applied)
         if applied:
-            self._export_solo[out.since or 0.0] = applied
-            out.notes.append("solo changed for the export: confirm or cancel puts it back")
+            out.notes.append("solo changed for the export: confirm (once the file exists) or cancel puts it back")
         return out
+
+    def _remember_export(self, since: float, applied: list[SoloChange]) -> None:
+        """Record every start of this server (TW-1706, I-11): bounded in number and age."""
+        now = time.time()
+        for old in [s for s in self._export_solo if now - s > EXPORT_MEMORY_SECONDS]:
+            del self._export_solo[old]
+        self._export_solo[since] = applied
+        while len(self._export_solo) > MAX_EXPORTS:
+            self._export_solo.pop(next(iter(self._export_solo)))
+
+    def _still_soloed(self, out: ExportOut) -> None:
+        """The file is not there yet: the solo stays as the export needs it (TW-1706, D-03)."""
+        changes = self._export_solo.get(out.since or 0.0)
+        if changes:
+            out.solo = [SoloChangeOut(track_uid=f"uid:{c.uid}", name=c.name, before=c.before, during=not c.before)
+                        for c in changes]  # fmt: skip
+            out.notes.append("the solo stays as the export needs it: confirm again once the file exists, or cancel "
+                             "to put it back")  # fmt: skip
 
     def _open_export_dialog(self, transport: int, out: ExportOut, span: tuple[float, float] | None) -> None:
         if span is None:
@@ -192,16 +216,32 @@ class ExportMixin(RangeMixin):
                              change.channel_id, Channel.SOLO)  # fmt: skip
 
     def _restore_solo(self, out: ExportOut) -> None:
-        """Put back every solo the start phase changed; try them all, report each one."""
-        changes = self._export_solo.pop(out.since or 0.0, [])
+        """Put back every solo the start phase changed; try them all, report each one.
+
+        TW-1706 (I-06): each track is found again by uid, since runtime ids from the start phase may name another
+        object after a script reload; a start this server does not know about (restarted) is said, not guessed.
+        """
+        since = out.since or 0.0
+        if since not in self._export_solo:  # the duration check still holds; which tracks sounded is unknown
+            out.notes.append(
+                "this server does not know the start phase (it may have restarted): if it changed any solo, those "
+                "are not put back; check the solo buttons in Cubase and that the file is the mix you wanted"
+            )
+            return
+        changes = self._export_solo.pop(since)
         if not changes:
             return
+        uids = {str(c.get("uid")): int(c["id"]) for c in self.channels()}
         restored = []
         for change in changes:
             ok: bool | None
             try:
-                self._write_solo(change, change.before)
-                ok = float(self.read_parameter(change.channel_id, Channel.SOLO).get("process") or 0) >= 0.5
+                channel_id = uids.get(change.uid)
+                if channel_id is None:
+                    raise PreconditionFailedError(f"{change.name} is no longer in the project", code="TRACK_NOT_FOUND")
+                current = SoloChange(channel_id, change.uid, change.name, change.before)
+                self._write_solo(current, change.before)
+                ok = float(self.read_parameter(channel_id, Channel.SOLO).get("process") or 0) >= 0.5
                 ok = ok == change.before
             except TrackwrightError as exc:
                 ok = False

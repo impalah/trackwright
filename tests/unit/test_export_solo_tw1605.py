@@ -61,12 +61,21 @@ def test_cancel_restores_without_looking_for_files(fake: FakeCubase) -> None:
     assert set(solos(svc).values()) == {False}
 
 
-def test_not_found_still_restores(fake: FakeCubase) -> None:
-    svc = service(fake)
+def test_not_found_keeps_the_solo_until_the_file_exists(fake: FakeCubase) -> None:
+    """TW-1706 (D-03): an early confirm used to put the solo back, so the user then exported the whole mix and a
+    later confirm said "done, verified". Now the solo stays until the file is there, or until cancel."""
+    exports = FakeExports()
+    svc = service(fake, exports)
     out = svc.export_mix("start", solo=["POC-TEST"], start="2", end="30", dry_run=False)
     missing = svc.export_mix("confirm", since=out.since, expected_seconds=28.0)
     assert missing.status == "not_found"
-    assert missing.solo_restored is True
+    assert missing.solo_restored is None
+    assert [(c.name, c.before, c.during) for c in missing.solo] == [("POC-TEST", False, True)]
+    assert solos(svc)["POC-TEST"] is True  # still as the export needs it
+    exports.add("/Projects/P/Mixdown/stem.wav", 28.0, modified=(out.since or 0) + 5)
+    done = svc.export_mix("confirm", since=out.since, expected_seconds=28.0)
+    assert done.status == "done"
+    assert done.solo_restored is True
     assert solos(svc)["POC-TEST"] is False
 
 

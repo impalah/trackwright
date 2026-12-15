@@ -90,7 +90,7 @@ class ImportMixin(ExportMixin):
         before, _ = self.probe_edges(transport, max(at - 1.0, 0.0), until=at + (expected or 0.0) + 1.0)
         self._move_cursor_seconds(transport, at)
         out.since = time.time()
-        self._remember_import(out.since, int(item["id"]), before)
+        self._remember_import(out.since, str(item["uid"]), before)
         self._range_cmd("file.import_audio")  # from here Cubase is blocked until the user closes the selector
         out.status = "awaiting_user"
         pick = f"press Cmd+Shift+G, paste {path} and open it" if path else "choose the audio file and open it"
@@ -141,7 +141,7 @@ class ImportMixin(ExportMixin):
             [at + expected] if expected is not None else []
         )
         baseline = self._import_baselines.get(since)
-        new_edges = edges if baseline is None or baseline[0] != item["id"] else [
+        new_edges = edges if baseline is None or baseline[0] != item["uid"] else [
             e for e in edges if not any(abs(e - b) <= SECONDS_TOLERANCE for b in baseline[1])
         ]  # fmt: skip
         found = match_edges(new_edges, wanted, EDGE_TOLERANCE + SECONDS_TOLERANCE)
@@ -234,7 +234,8 @@ class ImportMixin(ExportMixin):
         if provenance.track is not None:
             out.notes.append(f"now mute {provenance.track!r} (cubase_set_track_mix) so it does not play twice")
 
-    def _remember_import(self, since: float, channel_id: int, edges: list[float]) -> None:
-        self._import_baselines[since] = (channel_id, edges)
+    def _remember_import(self, since: float, uid: str, edges: list[float]) -> None:
+        """TW-1706 (I-06): by uid, which survives a script reload (runtime ids do not)."""
+        self._import_baselines[since] = (uid, edges)
         while len(self._import_baselines) > MAX_IMPORT_BASELINES:
             self._import_baselines.pop(next(iter(self._import_baselines)))

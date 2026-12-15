@@ -97,7 +97,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1706 La exportación conserva el estado de los solos entre fases
 
-- **Estado:** pendiente
+- **Estado:** hecho en código (2026-12-15); queda comprobar en Cubase un confirm temprano y una recarga. La restauración busca cada pista por uid (I-06) e informa de una pista que ya no está; se recuerda cada inicio, también sin cambios de solo, así que un confirm de un inicio desconocido lo dice en `notes` (`verified` sigue comprobando la duración); un confirm que no encuentra el archivo conserva los solos (D-03); los inicios recordados están acotados (32, 24 h) y `session_changes` es un deque acotado (I-11); la línea base de la importación también se compara por uid. Tests en `tests/unit/test_export_state_tw1706.py`, y `test_export_solo_tw1605.py` actualizado al nuevo comportamiento del confirm temprano
 - **Prioridad:** 1
 - **Hallazgos:** D-03, I-06, I-11.
 - **Alcance:**

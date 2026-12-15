@@ -97,7 +97,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1706 Export keeps its solo state across phases
 
-- **Status:** pending
+- **Status:** done in code (2026-12-15); checking an early confirm and a reload in Cubase is pending. The restore finds each track by uid (I-06) and reports a track that is gone; every start is remembered, also without solo changes, so a confirm for an unknown start says so in `notes` (`verified` keeps checking the duration); a confirm that does not find the file keeps the solos (D-03); remembered starts are bounded (32, 24 h) and `session_changes` is a bounded deque (I-11); the import baseline is matched by uid too. Tests in `tests/unit/test_export_state_tw1706.py`, and `test_export_solo_tw1605.py` updated to the new early-confirm behaviour
 - **Priority:** 1
 - **Findings:** D-03, I-06, I-11.
 - **Scope:**

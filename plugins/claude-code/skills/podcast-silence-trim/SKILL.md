@@ -60,7 +60,7 @@ Export:
    - file type: Wave, **32 bit float**, the project's sample rate;
    - a name they will recognize, for example `silence-check`;
    - real-time export off.
-3. `cubase_export_mix` with `phase: "confirm"`, `since` and `expected_seconds`. It also restores the solos; check `solo_restored` is true (if not, say which track and restore it with `cubase_set_track_mix`). If it reports `not_found`, ask where they saved it and confirm again with `folder`. If the user closed the dialog without exporting, call `phase: "cancel"` with `since` instead.
+3. `cubase_export_mix` with `phase: "confirm"`, `since` and `expected_seconds`. Once it finds the file it restores the solos; check `solo_restored` is true (if not, say which track and restore it with `cubase_set_track_mix`). If it reports `not_found`, the solos stay as they are: ask where they saved it and confirm again with `folder`. If the user closed the dialog without exporting, call `phase: "cancel"` with `since` instead.
 
 Measure with `cubase_analyze_audio`:
 
