@@ -98,7 +98,7 @@ def _duration(path: Path) -> float | None:
 def _read_duration(path: Path) -> float | None:
     try:
         info = sf.info(str(path))
-    except RuntimeError, sf.LibsndfileError:
+    except RuntimeError:  # soundfile.LibsndfileError is one (TW-1724)
         return None  # AAC: soundfile cannot read the header; the duration is not needed to offer it
     return info.frames / info.samplerate if info.samplerate else None
 

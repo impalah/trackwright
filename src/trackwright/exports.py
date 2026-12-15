@@ -44,7 +44,9 @@ class ExportInspector:
     def duration(self, path: Path) -> float | None:
         try:
             info = sf.info(str(path))
-        except RuntimeError, sf.LibsndfileError:  # not readable by soundfile (AAC): ask afinfo
+        except (
+            RuntimeError
+        ):  # soundfile.LibsndfileError is one (TW-1724)  # not readable by soundfile (AAC): ask afinfo
             info = None
         if info is not None and info.samplerate > 0 and info.frames > 0:
             return float(info.frames / info.samplerate)

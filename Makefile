@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help sync lint format format-check typecheck test test-cov test-node test-integration \
 	test-integration-write check build dist-check publish-test publish clean version doctor ping \
-	mutation bridge bridge-status bridge-stop serve-sim script-status script-install script-install-apply setup
+	mutation static bridge bridge-status bridge-stop serve-sim script-status script-install script-install-apply setup
 
 UV ?= uv
 TEST_TRACK ?= POC-TEST
@@ -53,6 +53,10 @@ mutation: ## Mutation testing as in CI: every module of [tool.mutmut], checked a
 	$(UV) run python scripts/mutation.py run --max-children 6
 
 # ------------------------------------------------------------------ packaging
+static: ## Complexity (radon: functions of rank D or worse) and dead code (vulture), on Python 3.14 (TW-1724)
+	$(UV) run --python 3.14 --with radon --with vulture radon cc --min D --show-complexity src/trackwright --exclude "src/trackwright/fake/*"
+	$(UV) run --python 3.14 --with radon --with vulture vulture src/trackwright --min-confidence 80
+
 build: ## Build the wheel and the sdist in dist/ (replaces the previous ones)
 	rm -rf dist
 	$(UV) build

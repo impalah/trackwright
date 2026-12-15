@@ -62,7 +62,7 @@ DECODE_TIMEOUT = 900.0
 def _readable(path: Path) -> bool:
     try:
         sf.info(str(path))
-    except RuntimeError, sf.LibsndfileError:
+    except RuntimeError:  # soundfile.LibsndfileError is one (TW-1724)
         return False
     return True
 

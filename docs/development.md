@@ -29,6 +29,7 @@ The `Makefile` wraps the usual tasks, always through uv; `make help` lists them:
 | `make sync` | `uv sync` |
 | `make check` | lint, format check, mypy and tests with coverage (same as `scripts/check.sh`) |
 | `make lint`, `make format`, `make typecheck` | ruff check, ruff fix + format, mypy |
+| `make static` | radon (functions of rank D or worse) and vulture (dead code), on Python 3.14 because of the `except A, B:` form; not a gate (TW-1724) |
 | `make test`, `make test-cov`, `make test-node` | tests, with coverage, only the Cubase script tests |
 | `make test-integration`, `make test-integration-write TEST_TRACK=…` | against the real Cubase (opt-in; writes are reversible, default track `POC-TEST`) |
 | `make build`, `make dist-check` | `uv build` into a clean `dist/`, and `uvx twine check --strict` |

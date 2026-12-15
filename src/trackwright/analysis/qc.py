@@ -110,7 +110,7 @@ def content_codec(path: Path) -> str | None:
     soundfile cannot read the header (AAC/MP4)."""
     try:
         return CONTAINERS.get(sf.info(str(path)).format)
-    except RuntimeError, sf.LibsndfileError:
+    except RuntimeError:  # soundfile.LibsndfileError is one (TW-1724)
         return None
 
 
