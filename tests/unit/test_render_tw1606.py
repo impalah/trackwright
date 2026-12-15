@@ -312,9 +312,9 @@ def test_a_broken_provenance_is_reported(fake: FakeCubase, project: Path, export
     svc = make(fake, project, exports)
     render = rendered(svc, export, exports)
     provenance_path(render).write_text("{not json", encoding="utf-8")
-    with pytest.raises(PreconditionFailedError) as bad:
-        svc.render("list")
-    assert bad.value.code == "BAD_RENDER"
+    listed = svc.render("list")  # TW-1707: one broken render does not hide the others
+    assert listed.renders == []
+    assert any(render.name in n and "not a valid render provenance" in n for n in listed.notes)
 
 
 def test_list_of_an_empty_workspace(fake: FakeCubase, project: Path) -> None:

@@ -433,7 +433,7 @@ The `Trackwright/` folder inside the open project's folder, where skills keep th
   | `state.json` | what each skill created, so a re-run updates its own items and never the user's |
   | `profile.toml` | the episode profile: track roles, protected ranges, notes |
 - **Safety:** every path is checked to stay inside `Trackwright/` (no `..`, absolute paths or symbolic links leading out); a `Trackwright` that is a symbolic link or a file is refused; files are written atomically.
-- **Errors:** `WORKSPACE_DISABLED`, `NO_PROJECT_FOLDER` (unknown or ambiguous), `BAD_WORKSPACE`, `NO_WORKSPACE`.
+- **Errors:** `WORKSPACE_DISABLED`, `NO_PROJECT_FOLDER` (unknown or ambiguous), `BAD_WORKSPACE` (also when `Trackwright/` or one of its subfolders is a symbolic link, or a file in it is not valid UTF-8: no tool writes through a link, TW-1707), `NO_WORKSPACE`.
 
 ### `cubase_profile` (reads; `write_show` and `write_episode` write files, with dry run)
 

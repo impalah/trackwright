@@ -74,12 +74,12 @@ class ProfilesMixin(ServiceBase):
             )
         try:
             return path, ShowProfile.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
-        except tomllib.TOMLDecodeError as exc:
+        except ValidationError as exc:  # first: it is a ValueError too
+            raise _invalid(f"show profile ({path})", exc) from exc
+        except (OSError, ValueError) as exc:  # TOML errors and a file that is not UTF-8 (TW-1707)
             raise PreconditionFailedError(
                 f"{path} is not valid TOML: {exc}", code="BAD_PROFILE", details={"path": str(path)}
             ) from exc
-        except ValidationError as exc:
-            raise _invalid(f"show profile ({path})", exc) from exc
 
     def _episode_space(self) -> tuple[Workspace | None, str | None]:
         folder, why = self.project_folder()

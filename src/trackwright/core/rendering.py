@@ -68,7 +68,6 @@ from trackwright.renders import (
     write_audio,
     write_provenance,
 )
-from trackwright.workspace import Workspace
 
 
 class BedSpec(BaseModel):
@@ -209,8 +208,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         if position is None:
             raise PreconditionFailedError("start looks like '2.5', '1:30' or '0:01:30.000'", code="BAD_TIME")
         replaced = self._replaced_track(track)
-        space = self._render_workspace()
-        folder = space.path / RENDERS
+        space, folder = self.workspace_for_write(RENDERS)
         base = (name.removesuffix(".wav") if name else None) or "-".join(
             p for p in (str(replaced["name"]) if replaced else source.stem, process) if p
         )
@@ -438,8 +436,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         for path in paths:
             if not path.is_file():
                 raise NotFoundError(f"not a file: {path}", code="NOT_FOUND")
-        space = self._render_workspace()
-        folder = space.path / PREVIEWS
+        _space, folder = self.workspace_for_write(PREVIEWS)
         base = slug((name or f"preview-{first:.0f}s").removesuffix(".wav"))
         target = folder / next_name(folder, base) if folder.is_dir() else folder / f"{base}.wav"
         names = [f"{p.name} ({src.gain_db:+g} dB)" for p, src in zip(paths, parsed, strict=True)]
@@ -464,27 +461,17 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
             out.notes.append("the preview peaks above 0 dBFS (32-bit float keeps it; lower the volume to listen)")
         return out
 
-    def _render_workspace(self) -> Workspace:
-        folder, why = self.project_folder()
-        if folder is None:
-            raise PreconditionFailedError(
-                f"cannot find the workspace: {why}", code="NO_PROJECT_FOLDER", details={"reason": why}
-            )
-        space = Workspace(folder)
-        if not space.exists:
-            raise PreconditionFailedError(
-                "the project has no Trackwright/ folder yet: create it with cubase_workspace (action 'init')",
-                code="NO_WORKSPACE",
-                details={"path": str(space.path)},
-            )
-        return space
-
     def _list_renders(self) -> RenderOut:
-        space = self._render_workspace()
+        space, _folder = self.workspace_for_write(RENDERS)
         state = space.load_state()
         out = RenderOut(action="list", dry_run=True, status="listed", workspace=str(space.path))
         for render in renders_of(space):
-            item = item_out(render, load_provenance(render))
+            try:
+                provenance = load_provenance(render)
+            except PreconditionFailedError as exc:  # TW-1707: one broken render does not hide the others
+                out.notes.append(f"{render.name}: {exc} ({exc.details.get('reason', '')})")
+                continue
+            item = item_out(render, provenance)
             owned = state.find("render", f"{RENDERS}/{render.name}")
             uid = owned.details.get("track_uid") if owned is not None else None
             if isinstance(uid, str):

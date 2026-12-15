@@ -31,6 +31,7 @@ from trackwright.exports import ExportedFile, ExportInspector
 from trackwright.hostport import HostPort
 from trackwright.jsontypes import JsonObject
 from trackwright.ops import WRITE_OPS
+from trackwright.workspace import Workspace
 
 if TYPE_CHECKING:
     from trackwright.analysis.speech import SpeechActivity
@@ -272,6 +273,17 @@ class ServiceBase:
         if not folders:
             return None, "the project folder is unknown (Cubase has no audio file of the project open)"
         return None, f"{len(folders)} projects seem to be open ({', '.join(folders)}): the folder is ambiguous"
+
+    def workspace_for_write(self, sub: str) -> tuple[Workspace, Path]:
+        """The open project's workspace and its subfolder ``sub``, checked (TW-1707): every tool that writes
+        into the workspace comes through here."""
+        folder, why = self.project_folder()
+        if folder is None:
+            raise PreconditionFailedError(
+                f"cannot find the workspace: {why}", code="NO_PROJECT_FOLDER", details={"reason": why}
+            )
+        space = Workspace(folder)
+        return space, space.subfolder(sub)
 
     def wait_until(self, read: Callable[[], T], done: Callable[[T], bool]) -> T:
         """Re-read until ``done`` or the settle timeout (values that arrive through callbacks lag a little)."""

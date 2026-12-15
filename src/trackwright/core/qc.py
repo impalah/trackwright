@@ -15,6 +15,7 @@ result is also written to ``Trackwright/reports/`` as JSON and Markdown (needs `
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,7 +39,7 @@ from trackwright.core.reading import ReadingMixin
 from trackwright.core.tags import Channel
 from trackwright.core.timefmt import format_seconds, parse_seconds
 from trackwright.errors import PreconditionFailedError
-from trackwright.workspace import Workspace, atomic_write
+from trackwright.workspace import atomic_write
 
 FULL_SCALE_DBFS = -0.01
 POST_FADER_SLOT = 7  # Stereo Out slots 7-8 are after the fader (TW-1612)
@@ -369,13 +370,7 @@ class QualityMixin(ProfilesMixin, AnalyzingMixin, ReadingMixin):
         return {t: available[t] for t in targets}
 
     def _write_report(self, path: Path, out: QcOut) -> list[str]:
-        folder, why = self.project_folder()
-        if folder is None:
-            raise PreconditionFailedError(
-                f"cannot write the report: {why}", code="NO_PROJECT_FOLDER", details={"reason": why}
-            )
-        space = Workspace(folder)
-        reports = space.path / "reports"
+        _space, reports = self.workspace_for_write("reports")
         if not reports.is_dir():
             raise PreconditionFailedError(
                 "the workspace has no reports/ folder: create it with cubase_workspace (action 'init')",
@@ -383,12 +378,27 @@ class QualityMixin(ProfilesMixin, AnalyzingMixin, ReadingMixin):
                 details={"path": str(reports)},
             )
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        base = reports / f"qc-{path.stem}-{stamp}"
-        json_path, md_path = base.with_suffix(".json"), base.with_suffix(".md")
+        json_path, md_path = _reserve_report(reports, f"qc-{path.stem}-{stamp}")
         out.report = [str(json_path), str(md_path)]
         atomic_write(json_path, (out.model_dump_json(indent=2) + "\n").encode("utf-8"))
         atomic_write(md_path, report_markdown(out).encode("utf-8"))
         return out.report
+
+
+def _reserve_report(folder: Path, base: str) -> tuple[Path, Path]:
+    """Two new names, never an existing report (TW-1707, D-17: two QCs in the same second replaced the first).
+    The JSON name is created exclusively, so a concurrent QC takes the next number."""
+    for n in range(1, 1000):
+        stem = base if n == 1 else f"{base}-{n}"
+        json_path, md_path = folder / f"{stem}.json", folder / f"{stem}.md"
+        if md_path.exists():
+            continue
+        try:
+            os.close(os.open(json_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o644))
+        except FileExistsError:
+            continue
+        return json_path, md_path
+    raise PreconditionFailedError(f"too many reports named {base}", code="BAD_WORKSPACE")
 
 
 def report_markdown(out: QcOut) -> str:

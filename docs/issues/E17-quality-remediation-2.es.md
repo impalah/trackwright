@@ -113,7 +113,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1707 Una única entrada comprobada al espacio de trabajo
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15). `Workspace.subfolder()` y `workspace_for_write()` son el único camino por el que renders, previews, la caché de análisis y los informes de QC llegan a su carpeta; un `Trackwright/` enlazado da `NO_WORKSPACE` (el análisis corre entonces sin caché), una subcarpeta enlazada `BAD_WORKSPACE`. Los perfiles y los créditos ya pasaban por `_require()`/`file()`, y las importaciones solo registran renders cuya carpeta es la del workspace. Los informes de QC toman el nombre siguiente en vez de sustituir uno (creación exclusiva); `_earlier_effects` lee las claves con `space.file()`; los archivos no UTF-8 o ilegibles dan `BAD_WORKSPACE`/`BAD_PROFILE`; `render list` informa de una procedencia rota en `notes` y lista el resto. Tests en `tests/unit/test_workspace_writes_tw1707.py`
 - **Prioridad:** 2
 - **Hallazgos:** D-01, D-02, D-17, D-16; la parte del espacio de trabajo de D-21.
 - **Alcance:**

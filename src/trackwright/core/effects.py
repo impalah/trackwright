@@ -91,7 +91,10 @@ class EffectsMixin(TransitionMixin):
             return []
         found: list[EffectOverlapOut] = []
         for item in space.load_state().owned_by(SKILL, "render"):
-            render = space.path / item.key
+            try:
+                render = space.file(item.key)  # TW-1707 (D-16): a key from state.json never leaves the workspace
+            except PreconditionFailedError:
+                continue
             position = item.details.get("position")
             if not render.is_file() or not isinstance(position, int | float):
                 continue

@@ -170,6 +170,23 @@ class Workspace:
             )
         return target
 
+    def subfolder(self, name: str) -> Path:
+        """``Trackwright/<name>`` for writing (TW-1707, D-01): the workspace must exist, and the subfolder (when it
+        exists) must be a plain folder inside it, never a symbolic link that sends files elsewhere."""
+        if name not in SUBFOLDERS:
+            raise PreconditionFailedError(f"not a workspace subfolder: {name!r}", code="BAD_REQUEST",
+                                          details={"subfolder": name})  # fmt: skip
+        self._require()
+        folder = self.path / name
+        inside = self.path.resolve() in folder.resolve().parents
+        if folder.is_symlink() or (folder.exists() and not folder.is_dir()) or not inside:
+            raise PreconditionFailedError(
+                f"{folder} is not a plain folder inside the workspace: Trackwright will not write there",
+                code="BAD_WORKSPACE",
+                details={"path": str(folder)},
+            )
+        return folder
+
     def _require(self) -> None:
         if not self.exists:
             raise PreconditionFailedError(
@@ -185,7 +202,7 @@ class Workspace:
             return State()
         try:
             return State.model_validate(json.loads(path.read_text(encoding="utf-8")))
-        except (ValueError, ValidationError) as exc:
+        except (OSError, ValueError, ValidationError) as exc:  # ValueError covers a file that is not UTF-8
             raise PreconditionFailedError(
                 f"{path} is not a valid Trackwright state file: fix or remove it",
                 code="BAD_WORKSPACE",
@@ -205,7 +222,7 @@ class Workspace:
             return None
         try:
             return EpisodeProfile.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
-        except (tomllib.TOMLDecodeError, ValidationError) as exc:
+        except (OSError, ValueError, ValidationError) as exc:  # TOML errors and non-UTF-8 files are ValueErrors
             raise PreconditionFailedError(
                 f"{path} is not a valid episode profile: fix or remove it",
                 code="BAD_WORKSPACE",

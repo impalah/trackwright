@@ -433,7 +433,7 @@ La carpeta `Trackwright/` dentro de la carpeta del proyecto abierto, donde las s
   | `state.json` | lo que ha creado cada skill, para que al repetirla actualice lo suyo y nunca lo del usuario |
   | `profile.toml` | el perfil del episodio: roles de las pistas, rangos protegidos, notas |
 - **Seguridad:** cada ruta se comprueba para que quede dentro de `Trackwright/` (sin `..`, rutas absolutas ni enlaces simbólicos que salgan); se rechaza un `Trackwright` que sea un enlace simbólico o un archivo; los archivos se escriben de forma atómica.
-- **Errores:** `WORKSPACE_DISABLED`, `NO_PROJECT_FOLDER` (desconocida o ambigua), `BAD_WORKSPACE`, `NO_WORKSPACE`.
+- **Errores:** `WORKSPACE_DISABLED`, `NO_PROJECT_FOLDER` (desconocida o ambigua), `BAD_WORKSPACE` (también cuando `Trackwright/` o una de sus subcarpetas es un enlace simbólico, o un archivo suyo no es UTF-8 válido: ninguna herramienta escribe a través de un enlace, TW-1707), `NO_WORKSPACE`.
 
 ### `cubase_profile` (lee; `write_show` y `write_episode` escriben archivos, con dry run)
 

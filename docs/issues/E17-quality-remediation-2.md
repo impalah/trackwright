@@ -113,7 +113,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1707 One checked way into the workspace
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `Workspace.subfolder()` and `workspace_for_write()` are the one way renders, previews, the analysis cache and QC reports reach their folder; a linked `Trackwright/` gives `NO_WORKSPACE` (the analysis then runs without a cache), a linked subfolder `BAD_WORKSPACE`. Profiles and credits already went through `_require()`/`file()`, and imports only record renders whose folder is the workspace's. QC reports take the next name instead of replacing one (exclusive creation); `_earlier_effects` reads keys through `space.file()`; non-UTF-8 and unreadable files give `BAD_WORKSPACE`/`BAD_PROFILE`; `render list` reports a broken provenance in `notes` and lists the rest. Tests in `tests/unit/test_workspace_writes_tw1707.py`
 - **Priority:** 2
 - **Findings:** D-01, D-02, D-17, D-16; the workspace part of D-21.
 - **Scope:**

@@ -275,7 +275,7 @@ def problems(render: Path, provenance: Provenance) -> list[str]:
 
 
 def renders_of(space: Workspace) -> list[Path]:
-    folder = space.path / RENDERS
+    folder = space.subfolder(RENDERS)
     if not folder.is_dir():
         return []
     return sorted(p for p in folder.glob(f"*{SUFFIX}") if not p.name.startswith(".") and is_render(p))

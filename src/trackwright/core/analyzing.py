@@ -252,7 +252,7 @@ class AnalyzingMixin(ServiceBase):
         if folder is not None and folder.resolve() not in path.resolve().parents:
             folder = None  # another project's file: neither its cache nor its .cpr belong to the open project
         space = Workspace(folder) if folder is not None else None
-        analysis = space.path / "analysis" if space is not None and space.exists else None
+        analysis = space.subfolder("analysis") if space is not None and space.exists else None  # TW-1707
         return AnalysisCache(analysis, writable=self.policy.workspace), folder
 
     def _audio_path(self, file: str) -> Path:
