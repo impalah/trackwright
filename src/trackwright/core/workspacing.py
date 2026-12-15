@@ -18,6 +18,7 @@ from pydantic_core import PydanticSerializationError
 from trackwright.core.base import ServiceBase
 from trackwright.core.models import WorkspaceOut
 from trackwright.errors import PreconditionFailedError
+from trackwright.fileio import atomic_write
 from trackwright.jsontypes import JsonObject
 from trackwright.renders import load_provenance
 from trackwright.workspace import (
@@ -28,7 +29,6 @@ from trackwright.workspace import (
     OwnedItem,
     State,
     Workspace,
-    atomic_write,
     credits_markdown,
     credits_of,
     now,

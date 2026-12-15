@@ -135,14 +135,7 @@ def level_voice(  # noqa: PLR0917  (the voice's measurements, all needed)
         loud = lufs(seg_total / seg_count) if seg_count else None
         deviation = round(loud - voice_lufs, 2) if loud is not None and voice_lufs is not None else None
         speech = round(sum(b - a for a, b in inside), 3)
-        own, reason = 0.0, "within the tolerance"
-        if deviation is None:
-            reason = "not measurable"
-        elif end - start < params.min_segment:
-            reason = "short: only the voice's gain (whispers, laughs, interjections keep their level)"
-        elif abs(deviation) > params.tolerance_db:
-            own = -(deviation - params.tolerance_db * (1 if deviation > 0 else -1))
-            reason = f"{'louder' if deviation > 0 else 'quieter'} than the voice by {abs(deviation):.1f} dB"
+        own, reason = _segment_gain(deviation, end - start, params)
         wanted = voice_gain_db + own
         bounded = _bounded(wanted, params.max_gain_db)
         if bounded != wanted:
@@ -150,6 +143,18 @@ def level_voice(  # noqa: PLR0917  (the voice's measurements, all needed)
         segments.append(SegmentLevel(round(start, 3), round(end, 3), speech, loud, deviation, round(own, 2),
                                      round(bounded, 2), reason))  # fmt: skip
     return segments
+
+
+def _segment_gain(deviation: float | None, seconds: float, params: LevelingParams) -> tuple[float, str]:
+    """A segment's own correction (dB) and why: only the excess over the tolerance, and none for short ones."""
+    if deviation is None:
+        return 0.0, "not measurable"
+    if seconds < params.min_segment:
+        return 0.0, "short: only the voice's gain (whispers, laughs, interjections keep their level)"
+    if abs(deviation) > params.tolerance_db:
+        own = -(deviation - params.tolerance_db * (1 if deviation > 0 else -1))
+        return own, f"{'louder' if deviation > 0 else 'quieter'} than the voice by {abs(deviation):.1f} dB"
+    return 0.0, "within the tolerance"
 
 
 def plan_leveling(

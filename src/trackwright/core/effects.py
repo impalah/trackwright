@@ -17,7 +17,6 @@ from trackwright.core.timefmt import format_seconds, parse_seconds
 from trackwright.core.transitioning import TransitionMixin
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.renders import load_provenance
-from trackwright.workspace import Workspace
 
 SKILL = "podcast-sound-effects"
 UNDER_SPEECH_DB = -12.0  # an effect under the voice: well below it (starting value)
@@ -83,11 +82,8 @@ class EffectsMixin(TransitionMixin):
 
     def _earlier_effects(self, start: float, end: float) -> list[EffectOverlapOut]:
         """This skill's effects already placed (state.json) whose sound overlaps start..end."""
-        folder, _ = self.project_folder()
-        if folder is None:
-            return []
-        space = Workspace(folder)
-        if not space.exists:
+        space = self.existing_workspace()
+        if space is None:
             return []
         found: list[EffectOverlapOut] = []
         for item in space.load_state().owned_by(SKILL, "render"):

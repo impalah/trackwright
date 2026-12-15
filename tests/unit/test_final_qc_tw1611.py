@@ -13,9 +13,9 @@ import soundfile as sf
 
 from tests.support import Launcher
 from trackwright.analysis.qc import bitrate_kbps, codec_of, level_changes, loudest_moment, section_levels
+from trackwright.core.final_checking import merge_moments
 from trackwright.core.models import QcMomentOut
 from trackwright.core.policy import WritePolicy
-from trackwright.core.qc import merge_moments
 from trackwright.core.service import CubaseService
 from trackwright.errors import PolicyError, PreconditionFailedError
 from trackwright.fake import FakeCubase

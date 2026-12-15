@@ -8,7 +8,7 @@ enabled``; writing the render needs ``[workspace] enabled`` and an existing work
 Cubase except, with ``track``, reading that track's name and uid.
 
 Processes: ``gain`` (``gain_db``) and ``duck`` (TW-1614: the music under the voice, from a ``ducking``
-specification; see :mod:`trackwright.core.ducking`) and ``bed`` (TW-1617: a music bed of a given length, see
+specification; see :mod:`trackwright.core.duck_planning`) and ``bed`` (TW-1617: a music bed of a given length, see
 :mod:`trackwright.analysis.music`). Other skills (leveling) add theirs here.
 """
 
@@ -21,38 +21,26 @@ from typing import Literal
 
 import numpy as np
 import soundfile as sf
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from scipy import signal
 
 from trackwright import __version__
 from trackwright.analysis import decoded, probe
+from trackwright.analysis.bed import BedPlan, plan_bed, render_bed, seam_times
 from trackwright.analysis.leveling import curve_db
-from trackwright.analysis.music import (
-    BedPlan,
-    Curve,
-    Loop,
-    estimate_tempo,
-    features,
-    mono,
-    plan_bed,
-    refine_end,
-    render_bed,
-    seam_score,
-    seam_times,
-)
+from trackwright.analysis.music import Loop, estimate_tempo, features, mono, refine_end, seam_score
 from trackwright.analysis.transitions import render_clip
 from trackwright.core.analyzing import AnalyzingMixin
-from trackwright.core.ducking import DuckingMixin, DuckingSpec, parse_spec
-from trackwright.core.leveling import LevelSpec, gain_curve, level_gains, parse_level
-from trackwright.core.models import PreviewOut, RenderItemOut, RenderOut
+from trackwright.core.duck_planning import DuckingMixin, DuckingSpec, parse_spec
+from trackwright.core.level_planning import LevelSpec, gain_curve, level_gains, parse_level
+from trackwright.core.models import RenderItemOut, RenderOut
 from trackwright.core.refs import TrackSelector
+from trackwright.core.render_specs import BedSpec, ClipSpec, parse_bed, parse_clip
 from trackwright.core.timefmt import format_seconds, parse_seconds
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.jsontypes import JsonObject
 from trackwright.library import in_library, licence_of, sidecar_path
 from trackwright.renders import (
     RENDERS,
-    SILENT_DBFS,
     LicenceRecord,
     Process,
     Provenance,
@@ -60,11 +48,9 @@ from trackwright.renders import (
     envelope_gain,
     gain,
     load_provenance,
-    mix_range,
     next_name,
     problems,
     provenance_path,
-    range_level_db,
     render_file,
     renders_of,
     sha256,
@@ -73,102 +59,12 @@ from trackwright.renders import (
     write_provenance,
 )
 
-
-class BedSpec(BaseModel):
-    """A bed of a given length from a music file (TW-1617): intro, the loop repeated, the ending."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    loop_start: float = Field(ge=0, description="seconds in the music file")
-    loop_end: float = Field(gt=0)
-    ending_start: float | None = Field(
-        default=None, ge=0, description="jump to this ending; null: the last pass carries on to the end of the file"
-    )
-    target_seconds: float = Field(
-        gt=0, le=3 * 3600,
-        description="the bed's length; never exceeded (music longer than it is cut there with a fade out)",
-    )  # fmt: skip
-    crossfade: float = Field(
-        default=0.1, ge=0, le=4, description="seconds after every seam: the next piece fades in over the music "
-        "that followed the previous one; shorter than the loop",
-    )  # fmt: skip
-    curve: Curve = Field(
-        default="equal_gain",
-        description="crossfade curve: equal_gain (no level bump where the loop lines up) or equal_power",
-    )
-    align: bool = Field(
-        default=False, description="line loop_end up with loop_start by correlation (a region the user marked)"
-    )
-    sample_rate: int | None = Field(
-        default=None,
-        ge=8000,
-        le=192000,
-        description="resample the bed to this rate (the project's: Cubase would copy a file at another rate)",
-    )
-    licence_confirmed: str | None = Field(
-        default=None, min_length=1,
-        description="for a library file without a valid sidecar: the licence the user confirmed (recorded)",
-    )  # fmt: skip
-
-
-class ClipSpec(BaseModel):
-    """A stinger or an effect made ready to place (TW-1619): cut, fades, the project's rate; gain_db applies."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    trim_end: float | None = Field(default=None, gt=0, description="cut at this second of the file")
-    fade_in: float = Field(default=0.0, ge=0, le=30)
-    fade_out: float = Field(default=0.0, ge=0, le=30, description="ends at the (new) end")
-    sample_rate: int | None = Field(default=None, ge=8000, le=192000)
-    licence_confirmed: str | None = Field(
-        default=None, min_length=1,
-        description="for a library file without a valid sidecar: the licence the user confirmed (recorded)",
-    )  # fmt: skip
-
-
-def parse_clip(raw: JsonObject | None) -> ClipSpec:
-    try:
-        return ClipSpec.model_validate(raw or {})
-    except ValidationError as exc:
-        raise PreconditionFailedError("not a valid clip", code="BAD_REQUEST",
-                                      details={"reason": str(exc)[:500]}) from exc  # fmt: skip
-
-
-def parse_bed(raw: JsonObject | None) -> BedSpec:
-    if raw is None:
-        raise PreconditionFailedError("give the bed (loop_start, loop_end, ending_start, target_seconds)",
-                                      code="BAD_REQUEST")  # fmt: skip
-    try:
-        bed = BedSpec.model_validate(raw)
-    except ValidationError as exc:
-        raise PreconditionFailedError("not a valid bed", code="BAD_REQUEST",
-                                      details={"reason": str(exc)[:500]}) from exc  # fmt: skip
-    if bed.loop_end <= bed.loop_start:
-        raise PreconditionFailedError("loop_end must be after loop_start", code="BAD_REQUEST")
-    if bed.ending_start is not None and bed.ending_start < bed.loop_end:
-        raise PreconditionFailedError("the ending must start after the loop ends", code="BAD_REQUEST")
-    if bed.crossfade >= bed.loop_end - bed.loop_start - 1e-9:  # TW-1714 (A-02)
-        raise PreconditionFailedError("the loop must be longer than its crossfade", code="BAD_REQUEST")
-    return bed
-
-
-class PreviewSource(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    file: str
-    start: float = Field(default=0.0, ge=0, description="project time of the file's first sample")
-    gain_db: float = Field(default=0.0, ge=-60, le=24)
-
-
 PROCESSES = ("gain", "duck", "bed", "clip", "level")
-MAX_PREVIEW_SOURCES = 8
 DOUBTFUL_SEAM = 0.5  # TW-1618: under this seam score a bed's seams are pointed out for a listen
-MAX_PREVIEW_SECONDS = 120.0
-PREVIEWS = "previews"
 MAX_GAIN_DB = 40.0
 
 
-def _peak_db(linear: float) -> float | None:
+def peak_db(linear: float) -> float | None:
     return round(20 * math.log10(linear), 2) if linear > 0 else None
 
 
@@ -318,7 +214,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
             rate=written.rate,
             channels=written.channels,
             sha256=sha256(target),
-            peak_dbfs=_peak_db(peak),
+            peak_dbfs=peak_db(peak),
             source=source_info,
             licence=licence,
         )
@@ -373,7 +269,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         """What the user does next with a written render."""
         if peak > 1.0:
             out.notes.append(
-                f"the render peaks at {_peak_db(peak)} dBFS: fine in 32-bit float, but lower a fader before export"
+                f"the render peaks at {peak_db(peak)} dBFS: fine in 32-bit float, but lower a fader before export"
             )
         replaces = f" and mute {replaced['name']!r} (cubase_set_track_mix)" if replaced else ""
         out.instructions = (
@@ -504,61 +400,6 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
             "ducked_seconds": round(env.ducked_seconds, 3),
         }
         return envelope_gain(env.gain_db, rate, position), parameters, notes
-
-    # ------------------------------------------------------------------ previews (TW-1615)
-    def preview(
-        self,
-        sources: list[JsonObject],
-        *,
-        start: str,
-        end: str,
-        name: str | None = None,
-        skill: str = "manual",
-        dry_run: bool = True,
-    ) -> PreviewOut:
-        """A short mix of exports over a project range, written to ``Trackwright/previews/`` to listen to."""
-        self.policy.check_workspace()
-        self.policy.check_analysis()
-        try:
-            parsed = [PreviewSource.model_validate(item) for item in sources]
-        except ValidationError as exc:
-            raise PreconditionFailedError("not a valid list of sources", code="BAD_REQUEST",
-                                          details={"reason": str(exc)[:500]}) from exc  # fmt: skip
-        if not 1 <= len(parsed) <= MAX_PREVIEW_SOURCES:
-            raise PreconditionFailedError(f"give 1 to {MAX_PREVIEW_SOURCES} sources", code="BAD_REQUEST")
-        first, last = parse_seconds(start), parse_seconds(end)
-        if first is None or last is None:
-            raise PreconditionFailedError("start and end look like '2.5' or '1:30'", code="BAD_TIME")
-        if not 0 < last - first <= MAX_PREVIEW_SECONDS:
-            raise PreconditionFailedError(f"a preview lasts 0 to {MAX_PREVIEW_SECONDS:.0f} s", code="BAD_REQUEST")
-        paths = [self._audio_path(src.file) for src in parsed]
-        for path in paths:
-            if not path.is_file():
-                raise NotFoundError(f"not a file: {path}", code="NOT_FOUND")
-        _space, folder = self.workspace_for_write(PREVIEWS)
-        base = slug((name or f"preview-{first:.0f}s").removesuffix(".wav"))
-        target = folder / next_name(folder, base) if folder.is_dir() else folder / f"{base}.wav"
-        names = [f"{p.name} ({src.gain_db:+g} dB)" for p, src in zip(paths, parsed, strict=True)]
-        out = PreviewOut(dry_run=dry_run, status="planned", file=str(target), start=format_seconds(first),
-                         end=format_seconds(last), seconds=round(last - first, 3), sources=names)  # fmt: skip
-        if dry_run:
-            return out
-        if not folder.is_dir():
-            raise PreconditionFailedError("the workspace has no previews/ folder: run cubase_workspace init",
-                                          code="NO_WORKSPACE", details={"path": str(folder)})  # fmt: skip
-        placed = [(path, src.start, src.gain_db) for path, src in zip(paths, parsed, strict=True)]
-        mix, rate = mix_range(placed, first, last)
-        out.file = str(write_audio(target, mix, rate))
-        out.levels_db = [range_level_db(path, origin, first, last) for path, origin, _ in placed]
-        for label, level in zip(names, out.levels_db, strict=True):
-            if level is None or level < SILENT_DBFS:
-                out.notes.append(f"{label} is silent in this range: the preview does not show it (TW-1615)")
-        peak = float(np.abs(mix).max(initial=0.0))
-        out.status, out.peak_dbfs = "done", _peak_db(peak)
-        out.notes.append(f"{skill}: listen to it in the Finder (Quick Look) or any player; it is not in the project")
-        if peak > 1.0:
-            out.notes.append("the preview peaks above 0 dBFS (32-bit float keeps it; lower the volume to listen)")
-        return out
 
     def _list_renders(self) -> RenderOut:
         space, _folder = self.workspace_for_write(RENDERS)

@@ -21,7 +21,7 @@ from trackwright.analysis.leveling import (
     plan_leveling,
 )
 from trackwright.core.analyzing import AnalyzingMixin
-from trackwright.core.ducking import DuckingMixin
+from trackwright.core.duck_planning import DuckingMixin
 from trackwright.core.models import LevelingPlanOut, LevelSegmentOut, LevelVoiceOut
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.jsontypes import JsonObject

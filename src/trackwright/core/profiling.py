@@ -19,6 +19,7 @@ from trackwright.config import config_path
 from trackwright.core.base import ServiceBase
 from trackwright.core.models import DeliveryProfileOut, ProfileOut
 from trackwright.errors import NotFoundError, PreconditionFailedError
+from trackwright.fileio import atomic_write
 from trackwright.jsontypes import JsonObject
 from trackwright.profiles import (
     DeliveryProfile,
@@ -29,7 +30,7 @@ from trackwright.profiles import (
     profile_toml,
     resolve,
 )
-from trackwright.workspace import PROFILE_FILE, EpisodeProfile, Workspace, atomic_write
+from trackwright.workspace import PROFILE_FILE, EpisodeProfile, Workspace
 
 ProfileAction = Literal["resolve", "shows", "delivery", "write_show", "write_episode"]
 ACTIONS = ("resolve", "shows", "delivery", "write_show", "write_episode")
@@ -92,26 +93,9 @@ class ProfilesMixin(ServiceBase):
 
     def _resolve_profile(self, action: str, *, show: str | None) -> ProfileOut:
         out = ProfileOut(action=action, dry_run=True, status="read", shows_dir=str(self.shows_dir()))  # type: ignore[arg-type]
-        space, why = self._episode_space()
-        episode: EpisodeProfile | None = None
-        if space is None:
-            out.notes.append(f"no episode profile: {why}")
-        else:
-            out.episode_path = str(space.path / PROFILE_FILE)
-            episode = space.load_profile() if space.exists else None
-            if episode is None:
-                out.notes.append("the project has no Trackwright/profile.toml")
-        name = show or (episode.show if episode is not None else None)
-        show_profile: ShowProfile | None = None
-        if name is not None:
-            path, show_profile = self._load_show(name)
-            out.show, out.show_path = name, str(path)
-            if episode is not None and episode.show not in (None, name):
-                out.notes.append(f"the episode names the show {episode.show!r}; {name!r} was used as asked")
-        else:
-            out.notes.append("no show: give 'show' or set it in the episode profile")
+        episode = self._episode_for(out)
+        show_profile = self._show_for(out, show, episode)
         resolved, origins, profiles = resolve(show_profile, episode)
-        builtin = set(builtin_delivery())
         own = {
             **(show_profile.delivery.profiles if show_profile else {}),
             **(episode.delivery.profiles if episode else {}),
@@ -123,17 +107,42 @@ class ProfilesMixin(ServiceBase):
             return out
         out.settings = resolved.model_dump(mode="json", exclude_none=True)
         out.origins = origins
+        known = set(builtin_delivery()) | set(own)
         for target in resolved.delivery.targets or []:
             if target in profiles:
                 out.delivery.append(
                     _delivery_out(target, profiles[target], "show/episode" if target in own else "built-in")
                 )
             else:
-                out.notes.append(f"unknown delivery target {target!r} (known: {sorted(builtin | set(own))})")
+                out.notes.append(f"unknown delivery target {target!r} (known: {sorted(known)})")
         if episode is not None:
             out.protected = [r.model_dump(mode="json") for r in episode.protected]
             out.episode = episode.model_dump(mode="json", exclude_none=True)
         return out
+
+    def _episode_for(self, out: ProfileOut) -> EpisodeProfile | None:
+        """The open project's episode profile, if it has one; why not in ``out.notes`` otherwise."""
+        space, why = self._episode_space()
+        if space is None:
+            out.notes.append(f"no episode profile: {why}")
+            return None
+        out.episode_path = str(space.path / PROFILE_FILE)
+        episode = space.load_profile() if space.exists else None
+        if episode is None:
+            out.notes.append("the project has no Trackwright/profile.toml")
+        return episode
+
+    def _show_for(self, out: ProfileOut, show: str | None, episode: EpisodeProfile | None) -> ShowProfile | None:
+        """The show asked for, or else the episode's; None (with a note) when neither names one."""
+        name = show or (episode.show if episode is not None else None)
+        if name is None:
+            out.notes.append("no show: give 'show' or set it in the episode profile")
+            return None
+        path, show_profile = self._load_show(name)
+        out.show, out.show_path = name, str(path)
+        if episode is not None and episode.show not in (None, name):
+            out.notes.append(f"the episode names the show {episode.show!r}; {name!r} was used as asked")
+        return show_profile
 
     def _list_shows(self) -> ProfileOut:
         folder = self.shows_dir()

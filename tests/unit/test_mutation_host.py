@@ -286,3 +286,10 @@ def test_unsolicited_and_protocol_error_histories_are_bounded() -> None:
         transport.push_raw(protocol.build_frames(b"[1]", 2)[0])
     assert len(client.unsolicited) == _HISTORY
     assert len(client.protocol_errors) == _HISTORY
+
+
+def test_no_script_version_before_the_script_answers() -> None:
+    """TW-1723: None (unknown), not an empty version."""
+    client, _transport, _clock = virtual_host()
+    assert client.script_version is None
+    assert client.session_id is None

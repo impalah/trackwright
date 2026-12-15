@@ -40,7 +40,7 @@ from trackwright.core.reading import ReadingMixin
 from trackwright.core.tags import Channel
 from trackwright.core.timefmt import format_seconds, parse_seconds
 from trackwright.errors import PreconditionFailedError
-from trackwright.workspace import atomic_write
+from trackwright.fileio import atomic_write
 
 FULL_SCALE_DBFS = -0.01
 POST_FADER_SLOT = 7  # Stereo Out slots 7-8 are after the fader (TW-1612)

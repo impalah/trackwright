@@ -1,4 +1,5 @@
-"""Shared machinery of the Cubase service: session, references, track and target resolution."""
+"""Shared machinery of the Cubase service: references, track and target resolution, the workspace; the connection
+itself is a :class:`~trackwright.core.session.CubaseSession` (TW-1723)."""
 
 from __future__ import annotations
 
@@ -7,31 +8,28 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Concatenate, Protocol, TypeVar
-
-from loguru import logger
 
 from trackwright.core.locking import OperationLock
 from trackwright.core.models import ParameterInfo, TrackInfo, Value
 from trackwright.core.policy import WritePolicy
 from trackwright.core.refs import ObjectRef, TrackSelector
+from trackwright.core.session import CubaseSession
 from trackwright.core.tags import CHANNEL_TAGS, Channel
 from trackwright.core.timing import Timing
 from trackwright.errors import (
     NotFoundError,
     PreconditionFailedError,
     RequestTimeoutError,
-    StaleSessionError,
     TrackwrightError,
     VerificationFailedError,
 )
 from trackwright.exports import ExportedFile, ExportInspector
 from trackwright.hostport import HostPort
 from trackwright.jsontypes import JsonObject
-from trackwright.ops import WRITE_OPS
 from trackwright.workspace import Workspace
 
 if TYPE_CHECKING:
@@ -76,57 +74,6 @@ class SoloChange:
     before: bool
 
 
-_INACTIVE = object()
-
-
-class Cleanup:
-    """Steps that put Cubase back after an operation (TW-1704, review findings I-04 and I-05).
-
-    Every step runs even when an earlier one fails, and a failing step never hides the error that ended the
-    operation: with :func:`restoring`, cleanup failures go into that error's ``details.cleanup_errors``, or
-    become ``CLEANUP_FAILED`` when the operation itself succeeded.
-    """
-
-    def __init__(self) -> None:
-        self._steps: list[tuple[str, Callable[[], object]]] = []
-        self.errors: list[str] = []
-
-    def add(self, what: str, step: Callable[[], object]) -> None:
-        self._steps.append((what, step))
-
-    def run(self) -> None:
-        steps, self._steps = self._steps, []
-        for what, step in steps:
-            try:
-                step()
-            except TrackwrightError as exc:
-                logger.warning("cleanup step failed ({}): {}", what, exc)
-                self.errors.append(f"{what}: {exc.code}: {exc.message}")
-
-
-@contextmanager
-def restoring() -> Iterator[Cleanup]:
-    """Run the registered cleanup steps at the end, keeping the operation's own error (TW-1704)."""
-    cleanup = Cleanup()
-    try:
-        yield cleanup
-    except TrackwrightError as exc:
-        cleanup.run()
-        if cleanup.errors:
-            exc.details.setdefault("cleanup_errors", []).extend(cleanup.errors)
-        raise
-    except BaseException:
-        cleanup.run()
-        raise
-    cleanup.run()
-    if cleanup.errors:
-        raise TrackwrightError(
-            "the operation was done, but putting Cubase back failed: check it in Cubase",
-            code="CLEANUP_FAILED",
-            details={"cleanup_errors": cleanup.errors},
-        )
-
-
 def converted_value(converted: JsonObject) -> float:
     """``processFromPlain`` of a ``da.convert`` answer (C-15: a missing value is an error with a code)."""
     value = converted.get("processFromPlain")
@@ -149,7 +96,7 @@ def operation[S: "ServiceBase", **P, R](fn: Callable[Concatenate[S, P], R]) -> C
     """
 
     def wrapper(self: S, /, *args: P.args, **kwargs: P.kwargs) -> R:
-        with self.operations.hold(fn.__name__), self.pinned_session():
+        with self.cubase.operating(fn.__name__):
             return fn(self, *args, **kwargs)
 
     functools.update_wrapper(wrapper, fn)
@@ -163,13 +110,8 @@ def read_operation[S: "ServiceBase", **P, R](fn: Callable[Concatenate[S, P], R])
     """
 
     def wrapper(self: S, /, *args: P.args, **kwargs: P.kwargs) -> R:
-        outer = getattr(self._local, "reading", False)
-        self._local.reading = not self.operations.held
-        try:
-            with self.pinned_session():
-                return fn(self, *args, **kwargs)
-        finally:
-            self._local.reading = outer
+        with self.cubase.reading():
+            return fn(self, *args, **kwargs)
 
     functools.update_wrapper(wrapper, fn)
     return wrapper
@@ -192,8 +134,8 @@ class ServiceBase:
         library_folders: list[Path] | None = None,
         operations: OperationLock | None = None,
     ) -> None:
-        self.host = host
-        self.operations = operations if operations is not None else OperationLock()  # TW-1703
+        # TW-1723 (X-01): the connection, the operation lock and the session pin live in one object
+        self.cubase = CubaseSession(host, operations if operations is not None else OperationLock())
         self._shows_dir = shows_dir  # TW-1607: None = shows/ next to the configuration file
         self._library_folders = list(library_folders or [])  # TW-1620: [library] folders
         self.launcher = launcher
@@ -203,7 +145,6 @@ class ServiceBase:
         # TW-1722 (X-04): every wait in one place; settle_timeout is a shortcut for timing.settle
         timing = timing or Timing()
         self.timing = timing if settle_timeout is None else replace(timing, settle=settle_timeout)
-        self._local = threading.local()
         self._import_baselines: dict[float, tuple[str, list[float]]] = {}  # TW-1403: edges before an import, by uid
         # TW-1605: solo changes made by an export's start phase, undone by its confirm or cancel phase; every start
         # of this server is recorded, also without solo changes, so a confirm knows whether it lost track (TW-1706)
@@ -213,63 +154,26 @@ class ServiceBase:
         self._event_cursor: tuple[str | None, int] | None = None  # TW-1722: (script session, last event read)
         self._events_lock = threading.Lock()
 
-    # ------------------------------------------------------------------ host access
-    @contextmanager
-    def pinned_session(self) -> Iterator[None]:
-        """Pin the session for the current thread (nested uses keep the outer pin)."""
-        if getattr(self._local, "session", _INACTIVE) is not _INACTIVE:
-            yield
-            return
-        self._local.session = None
-        try:
-            yield
-        finally:
-            self._local.session = _INACTIVE
+    # ------------------------------------------------------------------ host access (see CubaseSession)
+    @property
+    def host(self) -> HostPort:
+        return self.cubase.host
 
-    @contextmanager
-    def session_free(self) -> Iterator[None]:
-        """Calls that name no object (``transport.stop``) are safe in any session: let a cleanup send them
-        even after the script reloaded (TW-1704, I-04)."""
-        pinned = getattr(self._local, "session", _INACTIVE)
-        self._local.session = _INACTIVE
-        try:
-            yield
-        finally:
-            self._local.session = pinned
+    @property
+    def operations(self) -> OperationLock:
+        return self.cubase.operations
+
+    def pinned_session(self) -> AbstractContextManager[None]:
+        return self.cubase.pinned()
+
+    def session_free(self) -> AbstractContextManager[None]:
+        return self.cubase.session_free()
 
     def call(self, op: str, params: JsonObject | None = None) -> JsonObject:
-        if op in WRITE_OPS and getattr(self._local, "reading", False):
-            raise TrackwrightError(f"a read-only tool tried to write ({op})", code="INTERNAL_ERROR", details={"op": op})
-        pinned = getattr(self._local, "session", _INACTIVE)
-        if op in WRITE_OPS and pinned not in (_INACTIVE, None) and self.host.session_id != pinned:
-            raise self._session_changed(op)
-        if op in WRITE_OPS and isinstance(pinned, str):
-            result = self.host.call(op, params, session=pinned)  # the script refuses it if it reloaded
-        else:
-            result = self.host.call(op, params)
-        if pinned is not _INACTIVE:
-            current = self.host.session_id
-            if pinned is None:
-                self._local.session = current
-            elif current != pinned:
-                raise self._session_changed(op)
-        return result
-
-    @staticmethod
-    def _session_changed(op: str) -> StaleSessionError:
-        return StaleSessionError(
-            "Cubase reloaded the script during this operation; it was stopped before any further write. "
-            "Run the tool again.",
-            details={"op": op},
-        )
+        return self.cubase.call(op, params)
 
     def session(self) -> str:
-        if self.host.session_id is None:
-            self.call("hello")
-        session = self.host.session_id
-        if session is None:
-            raise TrackwrightError("the Cubase script did not report a session", code="NO_SESSION")
-        return session
+        return self.cubase.session()
 
     def project_folder(self) -> tuple[Path | None, str | None]:
         """The open project's folder and, when it is not known, why (C-13: never guess between projects)."""
@@ -291,14 +195,20 @@ class ServiceBase:
         space = Workspace(folder)
         return space, space.subfolder(sub)
 
+    def existing_workspace(self) -> Workspace | None:
+        """The open project's workspace if it exists, for reading (TW-1723, D-21); None without a project folder
+        or a workspace. Writing goes through :meth:`workspace_for_write`."""
+        folder, _why = self.project_folder()
+        if folder is None or not folder.is_dir():
+            return None
+        space = Workspace(folder)
+        return space if space.exists else None
+
     def protected_overlaps(self, start: float, end: float) -> list[tuple[float, float, str]]:
         """The episode profile's protected ranges that ``start``..``end`` overlaps (TW-1712, D-11). No project
         folder or no profile: none (nothing was protected); an unreadable profile raises BAD_WORKSPACE."""
-        folder, _why = self.project_folder()
-        if folder is None or not folder.is_dir():
-            return []
-        space = Workspace(folder)
-        profile = space.load_profile() if space.exists else None
+        space = self.existing_workspace()
+        profile = space.load_profile() if space is not None else None
         if profile is None:
             return []
         return [(r.start, r.end, r.note) for r in profile.protected if r.start < end and r.end > start]

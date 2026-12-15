@@ -36,7 +36,6 @@ class Transport:
 
     START = 4015
     RECORD = 4019
-    TIME_BARS = 4023
     TIME_SECONDS = 4101
     SIGNATURE = 4027
 

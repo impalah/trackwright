@@ -29,10 +29,8 @@ to the ending) the seams were clearly heard; with this one, "hardly noticeable, 
 from __future__ import annotations
 
 import itertools
-import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -43,7 +41,6 @@ HOP = 512
 BANDS = 24
 MIN_BPM, MAX_BPM = 60.0, 180.0
 ONSET_DELAY = FRAME - HOP  # samples: a frame's flux rises when the onset enters its window
-ZERO_SEARCH = 0.005  # seconds around a cut point to look for a zero crossing
 CONFIDENT_TEMPO = 0.3
 PRIOR_BPM = 120.0
 MAX_LOOP_SECONDS = 40.0
@@ -222,20 +219,6 @@ def chroma_features(spec: Audio, rate: int) -> Audio:
     return np.asarray(np.sqrt(out), dtype=np.float64)
 
 
-def nearest_zero(x: Audio, rate: int, at: float) -> float:
-    """``at`` moved to the nearest zero crossing within ZERO_SEARCH seconds (or kept)."""
-    centre = round(at * rate)
-    reach = round(ZERO_SEARCH * rate)
-    lo, hi = max(1, centre - reach), min(len(x) - 1, centre + reach)
-    if hi <= lo:
-        return at
-    seg = x[lo - 1 : hi]
-    crossings = np.flatnonzero(np.signbit(seg[:-1]) != np.signbit(seg[1:])) + lo
-    if len(crossings) == 0:
-        return at
-    return float(crossings[np.argmin(np.abs(crossings - centre))] / rate)
-
-
 ENVELOPE_PAD = 1.0
 """Seconds of audio on each side of a span whose envelope is computed (TW-1717): the Hilbert transform and the
 40 Hz smoothing settle well within it, so the span's envelope is the whole file's."""
@@ -288,7 +271,6 @@ def find_loops(
     if len(feats) == 0:
         return []
     fps = rate / HOP
-    timbre, harmony = feats.timbre, feats.harmony
     usable = len(feats) if before is None else min(len(feats), int(before * fps))
     bar = 4 * 60 / tempo.bpm if tempo.beats and tempo.bpm else None
     # The seam goes where the passes agree best within 1 s (the seams the user approved by ear, TW-1617); the
@@ -296,10 +278,27 @@ def find_loops(
     # equal chords that would drop the rest of a progression (it scored 1.0 within 1 s).
     near = max(1, round(SEAM_WINDOW * fps))
     half = max(near, round((bar or SEAM_WINDOW) * fps))
+    candidates = _seams(feats, _lags(bar, fps, min_seconds), usable, near, half)
+    beat = 60 / tempo.bpm if tempo.beats and tempo.bpm else None
+    fade = round(beat / 2, 3) if beat else 0.1
+    return [
+        Loop(round(start, 5), refine_end(x, rate, start, end), round(max(0.0, score), 3), fade,
+             round((lag / fps) / bar) if bar else None)
+        for score, lag, start, end in _distinct(candidates, fps, top)
+    ]  # fmt: skip
+
+
+def _lags(bar: float | None, fps: float, min_seconds: float) -> list[int]:
+    """The repetition lags to try (frames): whole bars with a beat, every quarter of a second without."""
     if bar:
-        lags = [round(k * bar * fps) for k in range(1, int(MAX_LOOP_SECONDS / bar) + 1) if k * bar >= min_seconds]
-    else:
-        lags = list(range(round(min_seconds * fps), round(MAX_LOOP_SECONDS * fps), max(1, round(fps / 4))))
+        return [round(k * bar * fps) for k in range(1, int(MAX_LOOP_SECONDS / bar) + 1) if k * bar >= min_seconds]
+    return list(range(round(min_seconds * fps), round(MAX_LOOP_SECONDS * fps), max(1, round(fps / 4))))
+
+
+def _seams(feats: Features, lags: list[int], usable: int, near: int, half: int) -> list[tuple[float, int, int]]:
+    """For each lag, (score, lag, seam frame): the seam where the passes agree best within ``near`` frames,
+    scored over ``half`` frames on each side; the best seams first, on a tie the shortest loop."""
+    timbre, harmony = feats.timbre, feats.harmony
     candidates: list[tuple[float, int, int]] = []
     for lag in lags:
         count = usable - lag
@@ -313,21 +312,21 @@ def find_loops(
         wide = np.convolve(agree, np.ones(2 * half) / (2 * half), mode="same")
         point = half + int(np.argmax(local[half:-half]))
         candidates.append((float(wide[point]), lag, point))
-    candidates.sort(key=lambda f: (-round(f[0], 2), f[1]))  # the best seams first; on a tie, the shortest loop
-    beat = 60 / tempo.bpm if tempo.beats and tempo.bpm else None
-    fade = round(beat / 2, 3) if beat else 0.1
-    kept: list[tuple[float, int, float, float]] = []  # TW-1717 (A-14): duplicates dropped before refining
+    candidates.sort(key=lambda f: (-round(f[0], 2), f[1]))
+    return candidates
+
+
+def _distinct(candidates: list[tuple[float, int, int]], fps: float, top: int) -> list[tuple[float, int, float, float]]:
+    """The first ``top`` candidates whose start or end is more than 1 s from every one kept before, as
+    (score, lag, start, end) in seconds (TW-1717, A-14: duplicates dropped before refining)."""
+    kept: list[tuple[float, int, float, float]] = []
     for score, lag, point in candidates:
         start, end = point / fps, (point + lag) / fps
         if all(abs(start - s) > 1.0 or abs(end - e) > 1.0 for _, _, s, e in kept):
             kept.append((score, lag, start, end))
         if len(kept) == top:
             break
-    return [
-        Loop(round(start, 5), refine_end(x, rate, start, end), round(max(0.0, score), 3), fade,
-             round((lag / fps) / bar) if bar else None)
-        for score, lag, start, end in kept
-    ]  # fmt: skip
+    return kept
 
 
 def seam_score(  # noqa: PLR0917  (the music, its tempo and the seam)
@@ -350,17 +349,6 @@ def seam_score(  # noqa: PLR0917  (the music, its tempo and the seam)
         np.sum(harmony[lo:hi] * harmony[lo + lag : hi + lag], axis=1),
     )
     return round(max(0.0, float(agree.mean())), 3)
-
-
-def seam_times(plan: BedPlan) -> list[float]:
-    """Where each seam falls in the bed, seconds from its start: where the next piece begins (TW-1714: its
-    crossfade follows the seam, so the pieces keep their length and the beat its place)."""
-    times, position = [], 0.0
-    for index, (start, end) in enumerate(plan.pieces):
-        if index:
-            times.append(round(position, 3))
-        position += end - start
-    return times
 
 
 def _normalised(features: Audio) -> Audio:
@@ -404,114 +392,3 @@ def analyze(data: Audio | npt.NDArray[np.float32], rate: int, *, top: int = 5) -
     ending = find_ending(x, rate, tempo)
     loops = find_loops(x, rate, tempo, before=ending.start if ending else None, top=top, found=found)
     return MusicAnalysis(len(x) / rate, tempo, loops, ending)
-
-
-Curve = Literal["equal_gain", "equal_power"]
-
-
-@dataclass(frozen=True, slots=True)
-class BedPlan:
-    pieces: list[tuple[float, float]]
-    """Source spans in order: the intro, the repeats of the loop, the ending."""
-    seconds: float
-    repeats: int
-    crossfade: float
-    curve: Curve = "equal_gain"
-    fade_out: float = 0.0
-    """TW-1714 (A-11): music longer than the target even without repeats is cut at the target, with this fade."""
-
-
-MAX_TRIM_FADE = 2.0
-"""The fade out of a bed cut at its target, seconds (a tenth of the target when shorter)."""
-
-
-def plan_bed(
-    loop: Loop,
-    total: float,
-    target: float,
-    *,
-    ending_start: float | None = None,
-    crossfade: float | None = None,
-    curve: Curve = "equal_gain",
-) -> BedPlan:
-    """A bed the nearest to ``target`` seconds without going over (never stretched).
-
-    By default the music plays to the end of the loop, goes back to its start as many times as fit, and on the
-    last pass carries on to the end of the file: the only artificial seams are the loop's own (TW-1617: the
-    user found that clearly better than jumping to a separate ending). With ``ending_start`` the last pass
-    jumps there instead.
-
-    TW-1714 (A-01): at each seam the next piece starts on time and fades in over ``crossfade`` seconds while the
-    music that followed the previous piece in the file fades out, so pieces keep their length and the beat
-    stays on its grid. Music longer than the target is cut there with a fade out (A-11)."""
-    if ending_start is not None and ending_start < loop.end:
-        raise ValueError("the ending starts inside the loop: choose an earlier loop or a later ending")
-    fade = loop.crossfade if crossfade is None else crossfade
-    span = loop.end - loop.start
-    if fade < 0 or span <= fade + 1e-9:  # A-02: a loop not longer than its crossfade would never fill the target
-        raise ValueError(f"the loop ({span:g} s) must be longer than its crossfade ({fade:g} s)")
-    if ending_start is not None and total - ending_start < fade:
-        raise ValueError(f"the ending ({total - ending_start:g} s) is shorter than the crossfade ({fade:g} s)")
-
-    def build(repeats: int) -> list[tuple[float, float]]:
-        if ending_start is None:
-            if repeats == 0:
-                return [(0.0, total)]
-            return [(0.0, loop.end), *([(loop.start, loop.end)] * (repeats - 1)), (loop.start, total)]
-        intro = [(0.0, loop.start)] if loop.start > 0 else []
-        return [*intro, *([(loop.start, loop.end)] * repeats), (ending_start, total)]
-
-    base = sum(b - a for a, b in build(0))  # every repeat adds one loop: base + repeats * span
-    repeats = max(0, math.floor((target - base) / span + 1e-9))
-    pieces = build(repeats)
-    if base <= target + 1e-9:
-        return BedPlan(pieces, round(sum(b - a for a, b in pieces), 3), repeats, fade, curve)
-    cut: list[tuple[float, float]] = []
-    left = target
-    for a, b in pieces:
-        if left <= 0:
-            break
-        cut.append((a, min(b, a + left)))
-        left -= b - a
-    return BedPlan(cut, round(target, 3), 0, fade, curve, fade_out=round(min(MAX_TRIM_FADE, target / 10), 3))
-
-
-def _fades(count: int, curve: Curve) -> tuple[Audio, Audio]:
-    """Fade-in and fade-out gains over ``count`` samples. Equal gain (they sum to 1) for a seam between two
-    passes of the same music, which add in phase; equal power (squares sum to 1) for unrelated audio."""
-    t = (np.arange(count) + 0.5) / count * (np.pi / 2)
-    if curve == "equal_power":
-        return np.sin(t)[:, None], np.cos(t)[:, None]
-    fade_in = np.sin(t) ** 2
-    return fade_in[:, None], (1.0 - fade_in)[:, None]
-
-
-def render_bed(data: Audio, rate: int, plan: BedPlan) -> Audio:
-    """The pieces placed end to end, each seam crossfaded over the start of the next piece (TW-1714).
-
-    The fading-out part is the audio that followed the previous piece in the file; where the file has less
-    left than the crossfade, what there is fades out early. Written into one preallocated array (A-08)."""
-    audio = np.asarray(data, dtype=np.float64)
-    if audio.ndim == 1:
-        audio = audio[:, None]
-    spans = [(round(a * rate), round(b * rate)) for a, b in plan.pieces]
-    out = np.zeros((sum(b - a for a, b in spans), audio.shape[1]))
-    fade = round(plan.crossfade * rate)
-    position = 0
-    for index, (a, b) in enumerate(spans):
-        piece = audio[a:b]
-        out[position : position + len(piece)] = piece
-        count = min(fade, len(piece))
-        if index and count:
-            fade_in, fade_out = _fades(count, plan.curve)
-            after = spans[index - 1][1]
-            tail = audio[after : after + count]
-            if len(tail) < count:  # the file ends sooner: fade what there is out early
-                tail = np.concatenate([tail * _fades(len(tail), "equal_gain")[1] if len(tail) else tail,
-                                       np.zeros((count - len(tail), audio.shape[1]))])  # fmt: skip
-            out[position : position + count] = piece[:count] * fade_in + tail * fade_out
-        position += len(piece)
-    trim = round(plan.fade_out * rate)
-    if trim:
-        out[-trim:] *= _fades(trim, "equal_gain")[1]
-    return out

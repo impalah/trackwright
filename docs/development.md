@@ -71,12 +71,18 @@ src/trackwright/
   fake/             # FakeCubase, the simulator for tests and --simulate: core, editing, automation, writes, reads
   commands.py       # Cubase commands with their observed class
   workspace.py      # the Trackwright/ folder inside a project: layout, safe paths, state.json, profile.toml
+  fileio.py         # atomic writes and file locks, shared by the workspace and the analysis cache
   analysis/         # audio analysis (numpy, scipy, soundfile): levels, noise floor, silences, BS.1770 loudness; no Cubase
   jsontypes.py      # JsonObject, the one JSON type alias
-  core/             # domain: service (base + mixins), policy, models, references
+  core/             # domain: service (base + mixins), policy, references
+    session.py      # CubaseSession: calls to the script, the operation lock, the pinned session, cleanup
+    timing.py       # every wait of the service (Timing)
+    models/         # tool outputs, one module per group (common, reading, writing, project, podcast, audio)
     tags.py         # Cubase parameter tags by object (Channel, Transport, Slot...)
     timefmt.py      # bars and seconds formats of Cubase's displays
-  server.py         # MCP server: registration of the 49 tools
+  server.py         # MCP server: the instructions and build_server
+  tools/            # the 49 tools, one register() per group (reading, writing, project, podcast_checks,
+                    # podcast_plans), with the shared argument types and annotations in common.py
   cubase/           # Trackwright_Bridge.js and installer
 tests/
   unit/             # unit tests (simulator, real sockets in /tmp)
@@ -122,8 +128,8 @@ Writes are restored at the end. These tests use your real configuration: they do
    - cover it in `tests/script/test_script_node.py`. The test `test_script_ops_match_python_ops` fails if the lists do not match.
 3. **Logic** in the appropriate mixin in `core/`: `reading.py`, `writing.py` or `commanding.py`.
    - Writes use `dry_run`, the policy and verification by reading back.
-4. **Output model** in `core/models.py`.
-5. **Registration** in `server.py`, with a description and annotations (`READ`, `NAVIGATE`, `WRITE` or `DESTRUCTIVE`).
+4. **Output model** in the group's module of `core/models/` (exported from `core/models/__init__.py`).
+5. **Registration** in the group's module of `tools/`, with a description and annotations (`READ`, `NAVIGATE`, `WRITE` or `DESTRUCTIVE`).
 6. **Tests:** service unit tests and contract tests.
 7. **Documentation:** a section in `docs/manual/04-tools.md` and the same in its Spanish translation, `docs/manual/04-tools.es.md`. `tests/unit/test_docs.py` fails if it is missing. Every document is written in English (`X.md`) with its Spanish translation (`X.es.md`), updated together.
 8. `scripts/check.sh` green and a commit that cites the issue.
@@ -137,9 +143,9 @@ Analyses read audio only through `analysis/frames.py` (TW-1715): `iter_blocks` c
 
 ## Mutation testing
 
-`make mutation` runs mutmut 3 (through `uv run --with`, not a project dependency) on the 27 modules listed in `[tool.mutmut]` of `pyproject.toml` (TW-1720: the transport, the policy, the workspace and renders, the Cubase tools and the analysis; kept out: `server.py`, `fake/`, `coremidi.py`, `transport.py`, `cli.py`, `launcher.py`, `installer.py`), through `scripts/mutation.py`. The whole set takes about half an hour on 8 workers; `uv run python scripts/mutation.py run --group <group>` runs one of the five groups, and `--changed origin/main` only the modules a branch changed. The [Mutation workflow](../.github/workflows/mutation.yml) runs the five groups in parallel every night and on demand, and the changed modules on every pull request.
+`make mutation` runs mutmut 3 (through `uv run --with`, not a project dependency) on the 31 modules listed in `[tool.mutmut]` of `pyproject.toml` (TW-1720: the transport, the policy, the workspace and renders, the Cubase tools and the analysis; kept out: `server.py`, `fake/`, `coremidi.py`, `transport.py`, `cli.py`, `launcher.py`, `installer.py`), through `scripts/mutation.py`. The whole set takes about half an hour on 8 workers; `uv run python scripts/mutation.py run --group <group>` runs one of the five groups, and `--changed origin/main` only the modules a branch changed. The [Mutation workflow](../.github/workflows/mutation.yml) runs the five groups in parallel every night and on demand, and the changed modules on every pull request.
 
-The check fails on a survivor that is not in `tests/mutation_baseline.txt`, or on a module under its floor in `tests/mutation_thresholds.toml`. The floors are a ratchet agreed after the first full run (2026-12-15): each module's rate then, rounded down (from 69 % in `core/qc` and `core/writing` to 98 % in `core/timefmt`). The review's targets, 85 % for the safety modules and 75 % for the analysis modules, are the goal, not yet the floor. Mutants tagged `[message]` (an error or note text changed) are left out of the rate. Then:
+The check fails on a survivor that is not in `tests/mutation_baseline.txt`, or on a module under its floor in `tests/mutation_thresholds.toml`. The floors are a ratchet agreed after the first full run (2026-12-15): each module's rate then, rounded down (from 69 % in `core/final_checking` and `core/writing` to 98 % in `core/timefmt`). The review's targets, 85 % for the safety modules and 75 % for the analysis modules, are the goal, not yet the floor. Mutants tagged `[message]` (an error or note text changed) are left out of the rate. Then:
 
 - `uv run --with mutmut==3.8.1 mutmut show <name>` shows a mutant;
 - a survivor that changes behavior needs a test (see `tests/unit/test_mutation_edges.py` and `test_mutation_host.py`); one that only changes a message text, a log argument or something equivalent in Python is recorded as such in the baseline (`[message]`, `[string]`, `[equivalent]`);

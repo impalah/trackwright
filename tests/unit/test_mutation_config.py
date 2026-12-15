@@ -58,5 +58,5 @@ def test_a_baseline_never_lowers_a_floor(tmp_path: Path, monkeypatch: object) ->
     assert result.rate == 50.0
     assert not result.passed  # a new survivor fails even above the floor
     assert script.threshold("trackwright.analysis.speech", {}) == 75.0
-    assert script.threshold("trackwright.core.qc", {}) == 85.0
-    assert script.threshold("trackwright.core.qc", {"trackwright.core.qc": 69.0}) == 69.0
+    assert script.threshold("trackwright.core.final_checking", {}) == 85.0
+    assert script.threshold("trackwright.core.final_checking", {"trackwright.core.final_checking": 69.0}) == 69.0

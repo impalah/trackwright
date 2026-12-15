@@ -108,12 +108,3 @@ class WritePolicy:
                 code="NOT_ALLOWED",
                 details={"allowed_tracks": list(self.allowed_tracks)},
             )
-
-    def describe(self) -> dict[str, object]:
-        return {
-            "writes_enabled": self.enabled,
-            "allowed_tracks": list(self.allowed_tracks),
-            "save": self.save,
-            "analysis_enabled": self.analysis,
-            "workspace_enabled": self.workspace,
-        }

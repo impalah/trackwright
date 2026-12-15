@@ -288,9 +288,11 @@ def test_import_refuses_a_misplaced_or_changed_render(
     with pytest.raises(PreconditionFailedError) as misplaced:
         svc.import_audio("start", track, "41", file=str(render))
     assert misplaced.value.code == "MISALIGNED"
+    assert misplaced.value.details == {"position": 40.0, "requested": 41.0}  # what to fix it with
     with pytest.raises(PreconditionFailedError) as original:
         svc.import_audio("start", "POC-TEST", "40", file=str(render))
     assert original.value.code == "BAD_REQUEST"
+    assert original.value.details == {"track": "POC-TEST"}  # the track it replaces
     export.unlink()
     plan = svc.import_audio("start", track, "40", file=str(render))
     assert any("is gone" in n for n in plan.notes)

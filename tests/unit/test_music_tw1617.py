@@ -10,14 +10,8 @@ import pytest
 import soundfile as sf
 
 from tests.support import Launcher
-from trackwright.analysis.music import (
-    Loop,
-    analyze,
-    estimate_tempo,
-    nearest_zero,
-    plan_bed,
-    render_bed,
-)
+from trackwright.analysis.bed import plan_bed, render_bed
+from trackwright.analysis.music import Loop, analyze, estimate_tempo
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import PreconditionFailedError
@@ -74,14 +68,6 @@ def test_no_beat_and_no_audio() -> None:
     assert estimate_tempo(np.zeros(RATE), RATE).bpm is None
     silent = analyze(np.zeros(5 * RATE), RATE)
     assert (silent.ending, silent.loops) == (None, [])
-
-
-def test_zero_crossings() -> None:
-    x = np.sin(2 * np.pi * 100 * np.arange(RATE) / RATE)  # zero every 5 ms
-    moved = nearest_zero(x, RATE, 0.0123)
-    assert abs(x[round(moved * RATE)]) < 0.02  # one sample from the crossing: at most one step of the sine
-    assert abs(moved - 0.0123) <= 0.005
-    assert nearest_zero(np.ones(RATE), RATE, 0.5) == 0.5  # none nearby: kept
 
 
 def test_a_bed_never_goes_over_and_ends_naturally() -> None:

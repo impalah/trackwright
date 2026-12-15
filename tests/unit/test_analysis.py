@@ -345,3 +345,24 @@ def test_the_generated_runs_do_produce_silences() -> None:
     assert np.allclose(quiet, [(0.4, 3.4), (3.6, 4.2)])
     found = find_silences(levels, SilenceCriteria(min_seconds=0.5, padding_seconds=0.1, threshold_db=LIMIT_DB))
     assert [(s.start, s.end) for s in found] == [(0.5, 3.3), (3.7, 4.1)]
+
+
+def test_a_gap_just_over_merge_gap_keeps_two_silences(tmp_path: Path) -> None:
+    """The gap is measured from the end of the last quiet window: 0.2 s of tone here, not 0.16 (TW-1723: a
+    mutant measuring from one window later merged them)."""
+    rate = 48_000
+    levels = measure(write(tmp_path / "g.wav", layout(rate, [("quiet", 2), ("tone", 0.2), ("quiet", 2)]), rate))
+    criteria = SilenceCriteria(min_seconds=1.0, threshold_db=-40.0, padding_seconds=0.0, merge_gap_seconds=0.18)
+    assert len(find_silences(levels, criteria)) == 2
+    merged = SilenceCriteria(min_seconds=1.0, threshold_db=-40.0, padding_seconds=0.0, merge_gap_seconds=0.21)
+    assert len(find_silences(levels, merged)) == 1
+
+
+def test_a_silence_padding_consumes_does_not_end_the_search(tmp_path: Path) -> None:
+    """0.5 s of quiet between tones is long enough but nothing is left after 0.25 s of padding on each side;
+    the 2 s silence after it is still found (TW-1723: a mutant stopped at the first one)."""
+    rate = 48_000
+    parts = [("tone", 1), ("quiet", 0.5), ("tone", 1), ("quiet", 2), ("tone", 1)]
+    levels = measure(write(tmp_path / "p.wav", layout(rate, parts), rate))
+    criteria = SilenceCriteria(min_seconds=0.4, threshold_db=-40.0, padding_seconds=0.25)
+    assert spans(find_silences(levels, criteria)) == [(2.75, 4.25)]

@@ -134,25 +134,11 @@ def plan_spans(
 ) -> list[DuckSpan]:
     """The ducked spans, each with its depth and the reach of its ramps."""
     params.check()
-    spans = [(start, end + params.hold) for start, end in merge(regions, params.merge_gap)]
-    spans = merge([*spans, *((o.start, o.end) for o in overrides if o.mode == "hold")], 0.0)
-    spans = merge(spans, params.recovery + params.pre_roll)  # no pumping
-    # Holes: where the music stays up, ramps included: the user's "free" spans and the protected ranges.
-    holes = merge([*((o.start, o.end) for o in overrides if o.mode == "free"), *protected], 0.0)
-    spans = subtract(spans, holes)
-    if total is not None:
-        spans = [(max(0.0, s), min(total, e)) for s, e in spans if s < total and e > 0]
+    spans, holes = _spans(regions, params, overrides, protected, total)
     depths = [o for o in overrides if o.mode == "depth"]
     planned: list[DuckSpan] = []
     for span_start, span_end in spans:
-        start, end = span_start, span_end
-        # Next to a hole the duck itself moves, so that its full ramps fit outside the hole.
-        floor, ceiling = 0.0, math.inf
-        for hole_start, hole_end in holes:
-            if hole_end <= start < hole_end + params.pre_roll:
-                start, floor = hole_end + params.pre_roll, hole_end
-            if hole_start - params.recovery < end <= hole_start:
-                end, ceiling = hole_start - params.recovery, hole_start
+        start, end, floor, ceiling = _clear_of_holes(span_start, span_end, holes, params)
         if end <= start:
             continue  # too close to a hole to duck at all
         fall = max(start - params.pre_roll, floor)  # exactly at the hole's edge, not a rounding error inside it
@@ -164,6 +150,39 @@ def plan_spans(
         fall = min(start, max(fall, 0.0))
         planned += _with_depths((start, end), fall, rise, default=params.attenuation_db, depths=depths)
     return planned
+
+
+def _spans(
+    regions: Sequence[Span],
+    params: DuckingParams,
+    overrides: Sequence[Override],
+    protected: Sequence[Span],
+    total: float | None,
+) -> tuple[list[Span], list[Span]]:
+    """The spans to duck (speech held, joined so the music does not pump) and the holes where it stays up."""
+    spans = [(start, end + params.hold) for start, end in merge(regions, params.merge_gap)]
+    spans = merge([*spans, *((o.start, o.end) for o in overrides if o.mode == "hold")], 0.0)
+    spans = merge(spans, params.recovery + params.pre_roll)  # no pumping
+    # Holes: where the music stays up, ramps included: the user's "free" spans and the protected ranges.
+    holes = merge([*((o.start, o.end) for o in overrides if o.mode == "free"), *protected], 0.0)
+    spans = subtract(spans, holes)
+    if total is not None:
+        spans = [(max(0.0, s), min(total, e)) for s, e in spans if s < total and e > 0]
+    return spans, holes
+
+
+def _clear_of_holes(
+    start: float, end: float, holes: Sequence[Span], params: DuckingParams
+) -> tuple[float, float, float, float]:
+    """Next to a hole the duck itself moves, so that its full ramps fit outside the hole: the new start and end,
+    and how far down and up its ramps may reach."""
+    floor, ceiling = 0.0, math.inf
+    for hole_start, hole_end in holes:
+        if hole_end <= start < hole_end + params.pre_roll:
+            start, floor = hole_end + params.pre_roll, hole_end
+        if hole_start - params.recovery < end <= hole_start:
+            end, ceiling = hole_start - params.recovery, hole_start
+    return start, end, floor, ceiling
 
 
 def _with_depths(span: Span, fall: float, rise: float, *, default: float, depths: Sequence[Override]) -> list[DuckSpan]:

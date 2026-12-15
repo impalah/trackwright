@@ -13,6 +13,7 @@ from tests.support import make_service
 from trackwright.analysis.leveling import (
     Gain,
     LevelingParams,
+    _segment_gain,
     curve_db,
     gain_curve,
     gain_points,
@@ -172,3 +173,24 @@ def test_refusals(fake: FakeCubase, project: Path) -> None:
         with pytest.raises(PreconditionFailedError) as caught:
             svc.render(file=str(quiet), process="level", level=bad)
         assert caught.value.code == "BAD_REQUEST"
+
+
+@pytest.mark.parametrize(
+    ("deviation", "seconds", "tolerance", "own", "reason"),
+    [
+        (None, 10.0, 2.0, 0.0, "not measurable"),
+        (5.0, 2.9, 2.0, 0.0, "short: only the voice's gain (whispers, laughs, interjections keep their level)"),
+        (5.0, 3.0, 2.0, -3.0, "louder than the voice by 5.0 dB"),  # exactly min_segment is not short
+        (-5.0, 10.0, 2.0, 3.0, "quieter than the voice by 5.0 dB"),
+        (2.0, 10.0, 2.0, 0.0, "within the tolerance"),  # exactly the tolerance: no correction
+        (0.75, 10.0, 0.25, -0.5, "louder than the voice by 0.8 dB"),  # under 1 dB, still louder
+    ],
+)
+def test_a_segment_corrects_only_the_excess(
+    deviation: float | None, seconds: float, tolerance: float, own: float, reason: str
+) -> None:
+    """TW-1723: the segment's own gain and its reason, case by case (split out of level_voice)."""
+    params = LevelingParams(tolerance_db=tolerance, min_segment=3.0)
+    gain, why = _segment_gain(deviation, seconds, params)
+    assert gain == pytest.approx(own)
+    assert why == reason

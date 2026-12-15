@@ -9,7 +9,7 @@ from __future__ import annotations
 from trackwright.analysis import decoded, probe
 from trackwright.analysis.voice import diagnose
 from trackwright.core.analyzing import AnalyzingMixin
-from trackwright.core.ducking import DuckingMixin
+from trackwright.core.duck_planning import DuckingMixin
 from trackwright.core.models import VoiceDiagnosticsOut, VoiceFindingOut
 from trackwright.errors import NotFoundError
 

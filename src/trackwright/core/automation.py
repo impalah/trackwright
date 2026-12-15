@@ -17,7 +17,7 @@ import re
 import time
 from collections.abc import Iterator
 
-from trackwright.core.base import MIXER, converted_value, operation, restoring
+from trackwright.core.base import MIXER, converted_value, operation
 from trackwright.core.models import (
     AutomationPoint,
     AutomationRecordOut,
@@ -29,6 +29,7 @@ from trackwright.core.models import (
 )
 from trackwright.core.project import ProjectMixin
 from trackwright.core.refs import TrackSelector
+from trackwright.core.session import restoring
 from trackwright.core.tags import Channel, Panner, Send
 from trackwright.core.timefmt import bars_tuple, format_bars
 from trackwright.errors import NotFoundError, PreconditionFailedError, TrackwrightError, UnavailableError

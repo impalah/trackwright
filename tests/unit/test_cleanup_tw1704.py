@@ -15,9 +15,9 @@ import pytest
 
 from tests.support import make_service
 from trackwright.bridge import BridgeClient
-from trackwright.core.base import restoring
 from trackwright.core.models import AutomationPoint
 from trackwright.core.service import CubaseService
+from trackwright.core.session import restoring
 from trackwright.errors import BridgeUnavailableError, HostError, RequestTimeoutError, TrackwrightError
 from trackwright.fake import FakeCubase
 from trackwright.jsontypes import JsonObject

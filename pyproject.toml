@@ -70,7 +70,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "PLR", "PLC0415", "SLF001"]
 "experiments/**" = ["S", "PLR", "T20"]  # throwaway probes: linted, not type-checked (TW-1415)
-"src/trackwright/server.py" = ["PLR0917"]  # an MCP tool's parameters are its input schema
+"src/trackwright/tools/*.py" = ["PLR0917"]  # an MCP tool's parameters are its input schema
 
 [tool.mypy]
 python_version = "3.14"
@@ -131,7 +131,7 @@ dev = [
 # Mutation testing (TW-1410): `make mutation` runs mutmut through `uv run --with` (no project dependency).
 [tool.mutmut]
 # TW-1720: the modules of the review's mutation plan, in its order (safety first, then analysis). Kept out on
-# purpose: server.py (the spy test of TW-1701 covers it), fake/, coremidi.py, transport.py, cli.py, launcher.py,
+# purpose: server.py and tools/ (the spy test of TW-1701 covers them), fake/, coremidi.py, transport.py, cli.py, launcher.py,
 # installer.py. scripts/mutation.py groups the results by module and checks them against the baseline.
 source_paths = [
     "src/trackwright/protocol.py",
@@ -141,6 +141,7 @@ source_paths = [
     "src/trackwright/host.py",
     "src/trackwright/hostport.py",
     "src/trackwright/workspace.py",
+    "src/trackwright/fileio.py",
     "src/trackwright/renders.py",
     "src/trackwright/profiles.py",
     "src/trackwright/library.py",
@@ -151,9 +152,12 @@ source_paths = [
     "src/trackwright/core/ranges.py",
     "src/trackwright/core/writing.py",
     "src/trackwright/core/base.py",
+    "src/trackwright/core/session.py",
     "src/trackwright/core/exporting.py",
     "src/trackwright/core/rendering.py",
-    "src/trackwright/core/qc.py",
+    "src/trackwright/core/previewing.py",
+    "src/trackwright/core/render_specs.py",
+    "src/trackwright/core/final_checking.py",
     "src/trackwright/analysis/qc.py",
     "src/trackwright/analysis/delivery.py",
     "src/trackwright/analysis/detect.py",

@@ -1,4 +1,4 @@
-"""``core.qc``: the moments to listen to, merged, as properties (TW-1718, item 7)."""
+"""``core.final_checking``: the moments to listen to, merged, as properties (TW-1718, item 7)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import itertools
 from hypothesis import given
 from hypothesis import strategies as st
 
+from trackwright.core.final_checking import merge_moments
 from trackwright.core.models import QcMomentOut
-from trackwright.core.qc import merge_moments
 
 moments = st.lists(
     st.builds(

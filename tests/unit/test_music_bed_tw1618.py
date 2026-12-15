@@ -9,7 +9,8 @@ import pytest
 import soundfile as sf
 
 from tests.support import Launcher
-from trackwright.analysis.music import BedPlan, Loop, estimate_tempo, plan_bed, seam_score, seam_times
+from trackwright.analysis.bed import BedPlan, plan_bed, seam_times
+from trackwright.analysis.music import Loop, estimate_tempo, seam_score
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.fake import FakeCubase

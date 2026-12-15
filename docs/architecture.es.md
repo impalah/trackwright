@@ -30,7 +30,7 @@
 
 Ejemplo: `cubase_set_track_mix(track="POC-TEST", mute=true, dry_run=false)`.
 
-1. `server.py` recibe la llamada y la ejecuta en un hilo de trabajo, porque la petición es bloqueante.
+1. La herramienta (registrada desde `tools/writing.py`) recibe la llamada y la ejecuta en un hilo de trabajo, porque la petición es bloqueante.
 2. `CubaseService.set_track_mix` resuelve la pista con `da.channels` sobre el mezclador completo, deduplicado. Después lee el valor actual (`da.param.get`), comprueba la política (`WritePolicy.check_track`) y escribe con `da.param.set`.
 3. `BridgeHost` envía cada operación al puente por el socket. El puente la entrega al `HostClient`, que la fragmenta en tramas SysEx y espera la respuesta con el mismo `rid`.
 4. El script encola la escritura, la ejecuta en el siguiente ciclo de idle (unos 112 ms), relee el valor y responde.
@@ -90,8 +90,8 @@ Agrupar operaciones dentro del script es la principal vía de mejora.
 | Puente y canal local | `bridge.py`, arranque automático, sesiones | Casi entero; la lista blanca (`ops.py`) es de Cubase |
 | Puerto hacia el DAW | `HostPort.call(op, params)` | La forma sí; el vocabulario (`da.*`, `pm.*`, `cmd.run`) es la API MIDI Remote de Cubase |
 | Dominio | `core/` (`CubaseService` y sus mixins) | No: *tags* de DirectAccess, secciones `Inserts` y `Strips`, comandos de Cubase y rodeos a su comportamiento (rangos con la herramienta de rango, sondeo de bordes…) |
-| Herramientas MCP | `server.py` | No: recibe un `CubaseService` y las herramientas se llaman `cubase_*` |
-| Transversal | `policy.py`, `errors.py`, `core/models.py` | Bastante: política de escrituras, errores con código, modelos de pista y parámetro |
+| Herramientas MCP | `server.py`, `tools/` | No: recibe un `CubaseService` y las herramientas se llaman `cubase_*` |
+| Transversal | `policy.py`, `errors.py`, `core/models/` | Bastante: política de escrituras, errores con código, modelos de pista y parámetro |
 | Instalación | `launcher.py`, `installer.py`, `doctor.py`, secciones `[cubase]` y `[script]` | La estructura; el contenido es de Cubase |
 
 Lo más transferible son los **principios**: ensayo antes de escribir (`dry_run`), verificación por relectura, no reintentar escrituras de resultado incierto, sesión fijada durante cada operación y clasificación de cada comando por su comportamiento observado.

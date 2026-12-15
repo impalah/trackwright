@@ -18,10 +18,11 @@ import itertools
 import math
 from typing import Literal
 
-from trackwright.core.base import MIXER, operation, restoring
+from trackwright.core.base import MIXER, operation
 from trackwright.core.models import RangeEditOut, TrackEdgesOut
 from trackwright.core.project import ProjectMixin
 from trackwright.core.refs import TrackSelector
+from trackwright.core.session import restoring
 from trackwright.core.tags import Transport
 from trackwright.core.timefmt import SECONDS_TOLERANCE, bars_tuple, format_bars, format_seconds, parse_seconds
 from trackwright.errors import PreconditionFailedError, TrackwrightError

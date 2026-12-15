@@ -20,7 +20,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins" / "claude-code"
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-SERVER_TOOLS = set(re.findall(r"async def (cubase_\w+)\(", (ROOT / "src/trackwright/server.py").read_text()))
+SERVER_TOOLS = {  # the tool modules (TW-1723); test_docs checks the same names against the running server
+    name
+    for module in sorted((ROOT / "src/trackwright/tools").glob("*.py"))
+    for name in re.findall(r"async def (cubase_\w+)\(", module.read_text())
+}
 STANDARD_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
 SKILL_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 TOOL = re.compile(r"\bcubase_[a-z_]+\b")

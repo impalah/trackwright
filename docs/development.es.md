@@ -71,12 +71,18 @@ src/trackwright/
   fake/             # FakeCubase, el simulador para tests y --simulate: núcleo, edición, automatización, escrituras, lecturas
   commands.py       # comandos de Cubase con su clase observada
   workspace.py      # la carpeta Trackwright/ dentro de un proyecto: estructura, rutas seguras, state.json, profile.toml
+  fileio.py         # escrituras atómicas y bloqueos de archivo, comunes al espacio de trabajo y a la caché de análisis
   analysis/         # análisis de audio (numpy, scipy, soundfile): niveles, ruido de fondo, silencios, sonoridad BS.1770; sin Cubase
   jsontypes.py      # JsonObject, el único alias de tipo JSON
-  core/             # dominio: servicio (base + mixins), política, modelos, referencias
+  core/             # dominio: servicio (base + mixins), política, referencias
+    session.py      # CubaseSession: llamadas al script, el bloqueo de operaciones, la sesión fijada, la limpieza
+    timing.py       # todas las esperas del servicio (Timing)
+    models/         # salidas de las herramientas, un módulo por grupo (common, reading, writing, project, podcast, audio)
     tags.py         # tags de parámetros de Cubase por objeto (Channel, Transport, Slot...)
     timefmt.py      # formatos de compases y segundos de los visores de Cubase
-  server.py         # servidor MCP: registro de las 49 herramientas
+  server.py         # servidor MCP: las instrucciones y build_server
+  tools/            # las 49 herramientas, un register() por grupo (reading, writing, project, podcast_checks,
+                    # podcast_plans), con los tipos de argumento y anotaciones comunes en common.py
   cubase/           # Trackwright_Bridge.js e instalador
 tests/
   unit/             # tests unitarios (simulador, sockets reales en /tmp)
@@ -122,8 +128,8 @@ Las escrituras se restauran al terminar. Estos tests usan tu configuración real
    - cúbrela en `tests/script/test_script_node.py`. El test `test_script_ops_match_python_ops` falla si las listas no coinciden.
 3. **Lógica** en el mixin adecuado de `core/`: `reading.py`, `writing.py` o `commanding.py`.
    - Las escrituras usan `dry_run`, la política y la verificación por relectura.
-4. **Modelo de salida** en `core/models.py`.
-5. **Registro** en `server.py`, con descripción y anotaciones (`READ`, `NAVIGATE`, `WRITE` o `DESTRUCTIVE`).
+4. **Modelo de salida** en el módulo del grupo en `core/models/` (exportado desde `core/models/__init__.py`).
+5. **Registro** en el módulo del grupo en `tools/`, con descripción y anotaciones (`READ`, `NAVIGATE`, `WRITE` o `DESTRUCTIVE`).
 6. **Tests:** unitarios del servicio y de contrato.
 7. **Documentación:** una sección en `docs/manual/04-tools.md` y la misma en su traducción, `docs/manual/04-tools.es.md`. `tests/unit/test_docs.py` falla si falta. Todo documento se escribe en inglés (`X.md`) con su traducción al castellano (`X.es.md`), y se actualizan a la vez.
 8. `scripts/check.sh` en verde y commit que cite la issue.
@@ -137,9 +143,9 @@ Los análisis leen audio solo a través de `analysis/frames.py` (TW-1715): `iter
 
 ## Mutation testing
 
-`make mutation` ejecuta mutmut 3 (con `uv run --with`, no es una dependencia del proyecto) sobre los 27 módulos listados en `[tool.mutmut]` de `pyproject.toml` (TW-1720: el transporte, la política, el espacio de trabajo y los renders, las herramientas de Cubase y el análisis; fuera: `server.py`, `fake/`, `coremidi.py`, `transport.py`, `cli.py`, `launcher.py`, `installer.py`), a través de `scripts/mutation.py`. El conjunto entero tarda una media hora con 8 trabajadores; `uv run python scripts/mutation.py run --group <grupo>` ejecuta uno de los cinco grupos, y `--changed origin/main` solo los módulos que cambió una rama. El [flujo Mutation](../.github/workflows/mutation.yml) ejecuta los cinco grupos en paralelo cada noche y a petición, y los módulos cambiados en cada pull request.
+`make mutation` ejecuta mutmut 3 (con `uv run --with`, no es una dependencia del proyecto) sobre los 31 módulos listados en `[tool.mutmut]` de `pyproject.toml` (TW-1720: el transporte, la política, el espacio de trabajo y los renders, las herramientas de Cubase y el análisis; fuera: `server.py`, `fake/`, `coremidi.py`, `transport.py`, `cli.py`, `launcher.py`, `installer.py`), a través de `scripts/mutation.py`. El conjunto entero tarda una media hora con 8 trabajadores; `uv run python scripts/mutation.py run --group <grupo>` ejecuta uno de los cinco grupos, y `--changed origin/main` solo los módulos que cambió una rama. El [flujo Mutation](../.github/workflows/mutation.yml) ejecuta los cinco grupos en paralelo cada noche y a petición, y los módulos cambiados en cada pull request.
 
-La comprobación falla con un superviviente que no esté en `tests/mutation_baseline.txt`, o con un módulo por debajo de su suelo en `tests/mutation_thresholds.toml`. Los suelos son un trinquete acordado tras la primera ejecución completa (2026-12-15): la tasa de cada módulo entonces, redondeada hacia abajo (del 69 % en `core/qc` y `core/writing` al 98 % en `core/timefmt`). Los objetivos de la revisión, 85 % para los módulos de seguridad y 75 % para los de análisis, son la meta, todavía no el suelo. Los mutantes marcados `[message]` (cambia un texto de error o de nota) quedan fuera de la tasa. Después:
+La comprobación falla con un superviviente que no esté en `tests/mutation_baseline.txt`, o con un módulo por debajo de su suelo en `tests/mutation_thresholds.toml`. Los suelos son un trinquete acordado tras la primera ejecución completa (2026-12-15): la tasa de cada módulo entonces, redondeada hacia abajo (del 69 % en `core/final_checking` y `core/writing` al 98 % en `core/timefmt`). Los objetivos de la revisión, 85 % para los módulos de seguridad y 75 % para los de análisis, son la meta, todavía no el suelo. Los mutantes marcados `[message]` (cambia un texto de error o de nota) quedan fuera de la tasa. Después:
 
 - `uv run --with mutmut==3.8.1 mutmut show <nombre>` muestra un mutante;
 - un superviviente que cambia el comportamiento necesita un test (ver `tests/unit/test_mutation_edges.py` y `test_mutation_host.py`); uno que solo cambia el texto de un mensaje, un argumento de un log o algo equivalente en Python se anota como tal en la línea base (`[message]`, `[string]`, `[equivalent]`);

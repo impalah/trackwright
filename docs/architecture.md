@@ -30,7 +30,7 @@
 
 Example: `cubase_set_track_mix(track="POC-TEST", mute=true, dry_run=false)`.
 
-1. `server.py` receives the call and runs it in a worker thread, because the request is blocking.
+1. The tool (registered from `tools/writing.py`) receives the call and runs it in a worker thread, because the request is blocking.
 2. `CubaseService.set_track_mix` resolves the track with `da.channels` over the full, deduplicated mixer. It then reads the current value (`da.param.get`), checks the policy (`WritePolicy.check_track`) and writes with `da.param.set`.
 3. `BridgeHost` sends each operation to the bridge over the socket. The bridge hands it to the `HostClient`, which fragments it into SysEx frames and waits for the response with the same `rid`.
 4. The script queues the write, runs it on the next idle cycle (about 112 ms), reads the value back and responds.
@@ -90,8 +90,8 @@ Batching operations inside the script is the main avenue for improvement.
 | Bridge and local channel | `bridge.py`, automatic startup, sessions | Almost entirely; the allowlist (`ops.py`) is Cubase-specific |
 | Port to the DAW | `HostPort.call(op, params)` | The shape, yes; the vocabulary (`da.*`, `pm.*`, `cmd.run`) is Cubase's MIDI Remote API |
 | Domain | `core/` (`CubaseService` and its mixins) | No: DirectAccess *tags*, `Inserts` and `Strips` sections, Cubase commands and workarounds for its behavior (ranges with the Range tool, edge probing…) |
-| MCP tools | `server.py` | No: it takes a `CubaseService` and the tools are named `cubase_*` |
-| Cross-cutting | `policy.py`, `errors.py`, `core/models.py` | Largely: write policy, errors with codes, track and parameter models |
+| MCP tools | `server.py`, `tools/` | No: it takes a `CubaseService` and the tools are named `cubase_*` |
+| Cross-cutting | `policy.py`, `errors.py`, `core/models/` | Largely: write policy, errors with codes, track and parameter models |
 | Installation | `launcher.py`, `installer.py`, `doctor.py`, `[cubase]` and `[script]` sections | The structure; the content is Cubase-specific |
 
 The most transferable parts are the **principles**: rehearsal before writing (`dry_run`), verification by reading back, no retrying of writes with an uncertain outcome, session pinned for the duration of each operation, and classification of each command by its observed behavior.

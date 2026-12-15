@@ -7,14 +7,15 @@ from trackwright.core.automation import AutomationMixin
 from trackwright.core.commanding import CommandingMixin
 from trackwright.core.diagnosing import DiagnosingMixin
 from trackwright.core.effects import EffectsMixin
+from trackwright.core.final_checking import QualityMixin
 from trackwright.core.importing import ImportMixin
-from trackwright.core.leveling import LevelingMixin
+from trackwright.core.level_planning import LevelingMixin
 from trackwright.core.librarying import LibraryMixin
 from trackwright.core.lifecycle import LifecycleMixin
-from trackwright.core.music import MusicMixin
+from trackwright.core.music_analyzing import MusicMixin
 from trackwright.core.presets import PresetMixin
+from trackwright.core.previewing import PreviewMixin
 from trackwright.core.profiling import ProfilesMixin
-from trackwright.core.qc import QualityMixin
 from trackwright.core.reading import ReadingMixin
 from trackwright.core.rendering import RenderingMixin
 from trackwright.core.saving import SavingMixin
@@ -32,6 +33,7 @@ class CubaseService(
     LibraryMixin,
     MusicMixin,
     QualityMixin,
+    PreviewMixin,
     RenderingMixin,
     ProfilesMixin,
     WorkspaceMixin,

@@ -8,8 +8,9 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
-from trackwright.analysis.music import Loop, plan_bed, render_bed, seam_times
-from trackwright.core.rendering import parse_bed
+from trackwright.analysis.bed import plan_bed, render_bed, seam_times
+from trackwright.analysis.music import Loop
+from trackwright.core.render_specs import parse_bed
 from trackwright.errors import PreconditionFailedError
 
 RATE = 8000

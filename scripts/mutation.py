@@ -40,9 +40,9 @@ SURVIVED = {0, 5, 33}  # survived, or reached by no test
 SKIPPED = {34, None}
 GROUPS = {  # the nightly matrix: about a quarter of an hour each on three workers
     "ipc": ["protocol", "core.policy", "core.refs", "ops", "host", "hostport", "core.timefmt"],
-    "files": ["workspace", "renders", "profiles", "library", "analysis.cache"],
-    "core-edits": ["core.importing", "core.analyzing", "core.ranges", "core.writing", "core.base"],
-    "core-tools": ["core.exporting", "core.rendering", "core.qc"],
+    "files": ["workspace", "fileio", "renders", "profiles", "library", "analysis.cache"],
+    "core-edits": ["core.importing", "core.analyzing", "core.ranges", "core.writing", "core.base", "core.session"],
+    "core-tools": ["core.exporting", "core.rendering", "core.previewing", "core.render_specs", "core.final_checking"],
     "analysis": ["analysis.qc", "analysis.delivery", "analysis.detect", "analysis.leveling", "analysis.ducking",
                  "analysis.speech", "analysis.loudness"],
 }  # fmt: skip
@@ -54,7 +54,7 @@ def source_paths() -> list[str]:
 
 
 def module_of(path: str) -> str:
-    """``src/trackwright/core/qc.py`` -> ``trackwright.core.qc``."""
+    """``src/trackwright/core/final_checking.py`` -> ``trackwright.core.final_checking``."""
     return path.removeprefix("src/").removesuffix(".py").replace("/", ".")
 
 

@@ -11,7 +11,8 @@ from scipy import signal
 
 from tests.support import Launcher
 from trackwright.analysis.speech import SpeechCriteria, detect_speech
-from trackwright.analysis.voice import HUM_FRAME, Finding, VoiceDiagnosis, diagnose, noise_finding, reverb_finding
+from trackwright.analysis.voice import diagnose
+from trackwright.analysis.voice_findings import HUM_FRAME, Finding, VoiceDiagnosis, noise_finding, reverb_finding
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError

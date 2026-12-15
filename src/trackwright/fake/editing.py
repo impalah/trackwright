@@ -132,28 +132,37 @@ class FakeEditing(FakeCore):
         cursor = self.transport["locator"]
         if self._apply_locators(key):
             return
-        if key == "transport.locate_next_event":
-            here = self._seconds(cursor)
-            following = [edge for edge in self.edges(self.selected) if edge > here + 1e-6]
-            if following:
-                self.transport["locator"] = self._bars_at(following[0])
-        elif key in ("transport.locate_selection", "transport.locate_selection_end") and self.selection_bounds():
-            bounds = self.selection_bounds()
-            assert bounds is not None
-            self.transport["locator"] = self._bars_at(bounds[0 if key.endswith("selection") else 1])
-        elif key == "transport.start":
+        if key == "transport.start":
             self.playing = True
             self.position = _bars_to_beats(cursor, self.meter)
         elif key == "transport.stop":
             self.playing = False
+        elif key == "transport.locate_next_event":
+            self._locate_next_event(cursor)
+        elif key in ("transport.locate_selection", "transport.locate_selection_end"):
+            self._locate_selection(end=key.endswith("_end"))
         elif key == "transport.locate_prev_marker":
             earlier = [m for m in self.markers if _bars(m) < _bars(cursor)]
             self.transport["locator"] = max(earlier, key=_bars) if earlier else "1. 1. 1.  0"
         elif key == "transport.locate_next_marker":
-            later = [m for m in self.markers if _bars(m) > _bars(cursor)]
-            if later:
-                self.transport["locator"] = min(later, key=_bars)
-            elif self.last_event_end is not None and _bars(self.last_event_end) > _bars(cursor):
-                # Verified on Cubase 15 (2026-11-12): without a next marker the cursor goes to the end of the
-                # last event of the project (the POC had seen it stay put).
-                self.transport["locator"] = self.last_event_end
+            self._locate_next_marker(cursor)
+
+    def _locate_next_event(self, cursor: str) -> None:
+        here = self._seconds(cursor)
+        following = [edge for edge in self.edges(self.selected) if edge > here + 1e-6]
+        if following:
+            self.transport["locator"] = self._bars_at(following[0])
+
+    def _locate_selection(self, *, end: bool) -> None:
+        bounds = self.selection_bounds()
+        if bounds:
+            self.transport["locator"] = self._bars_at(bounds[1 if end else 0])
+
+    def _locate_next_marker(self, cursor: str) -> None:
+        later = [m for m in self.markers if _bars(m) > _bars(cursor)]
+        if later:
+            self.transport["locator"] = min(later, key=_bars)
+        elif self.last_event_end is not None and _bars(self.last_event_end) > _bars(cursor):
+            # Verified on Cubase 15 (2026-11-12): without a next marker the cursor goes to the end of the
+            # last event of the project (the POC had seen it stay put).
+            self.transport["locator"] = self.last_event_end

@@ -34,7 +34,6 @@ SHOW_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 LAYERS = ("built-in", "show", "episode")
 
 TrackRole = Literal["voice", "music", "effects", "reference", "other"]
-Layer = Literal["built-in", "show", "episode"]
 
 
 class _Model(BaseModel):

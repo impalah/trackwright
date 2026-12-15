@@ -12,10 +12,11 @@ from __future__ import annotations
 from typing import Literal
 
 from trackwright.commands import COMMANDS, CommandSpec
-from trackwright.core.base import operation, restoring
+from trackwright.core.base import operation
 from trackwright.core.models import CommandOut, CommandStatus
 from trackwright.core.project import ProjectMixin
 from trackwright.core.refs import TrackSelector
+from trackwright.core.session import restoring
 from trackwright.core.timefmt import bars_tuple, format_bars, format_seconds, parse_seconds
 from trackwright.errors import NotFoundError, PreconditionFailedError, VerificationFailedError
 from trackwright.jsontypes import JsonObject

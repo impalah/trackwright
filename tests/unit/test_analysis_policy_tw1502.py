@@ -62,4 +62,4 @@ def test_status_reports_it(fake: object) -> None:
 
     service = CubaseService(fake, WritePolicy(analysis=True))  # type: ignore[arg-type]
     assert service.status().analysis_enabled is True
-    assert WritePolicy().describe()["analysis_enabled"] is False
+    assert WritePolicy().analysis is False

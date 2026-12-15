@@ -12,7 +12,7 @@ Navigation (selecting a track, moving the cursor) changes no project data and is
 
 from __future__ import annotations
 
-from trackwright.core.base import MIXER, converted_value, operation, restoring
+from trackwright.core.base import MIXER, converted_value, operation
 from trackwright.core.models import (
     Change,
     InsertPluginOut,
@@ -25,6 +25,7 @@ from trackwright.core.models import (
 )
 from trackwright.core.project import ProjectMixin
 from trackwright.core.refs import TrackSelector
+from trackwright.core.session import restoring
 from trackwright.core.tags import Channel
 from trackwright.core.timefmt import SECONDS_TOLERANCE, bars_tuple, format_bars, format_seconds, parse_seconds
 from trackwright.errors import NotFoundError, PreconditionFailedError, RequestTimeoutError, TrackwrightError
@@ -41,7 +42,6 @@ PROTECTED_CHANNEL_TAGS = {
     Channel.NAME: "track name",
     Channel.SELECTED: "selection",
 }
-PROTECTED_TAG_TOOLS = {Channel.NAME: "cubase_rename_track", Channel.SELECTED: "cubase_select_track"}
 
 
 class WritingMixin(ProjectMixin):

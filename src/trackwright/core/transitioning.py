@@ -12,7 +12,7 @@ import soundfile as sf
 from trackwright.analysis import decoded, probe
 from trackwright.analysis.transitions import audible_seconds, find_gap, plan_transition
 from trackwright.core.analyzing import AnalyzingMixin
-from trackwright.core.ducking import DuckingMixin
+from trackwright.core.duck_planning import DuckingMixin
 from trackwright.core.models import TransitionPlanOut
 from trackwright.core.timefmt import format_seconds, parse_seconds
 from trackwright.errors import NotFoundError, PreconditionFailedError

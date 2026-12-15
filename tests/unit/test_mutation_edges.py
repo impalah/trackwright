@@ -172,3 +172,11 @@ def test_policy_messages_name_the_setting(
     with pytest.raises(TrackwrightError) as refused:
         check(policy)
     assert (refused.value.code, refused.value.message) == (code, message)
+
+
+def test_the_workspace_setting_reaches_the_policy() -> None:
+    """TW-1723: False or True from [workspace], never None or the dataclass default."""
+    from trackwright.config import WorkspaceConfig, WritesConfig
+
+    assert WritePolicy.from_config(WritesConfig()).workspace is False
+    assert WritePolicy.from_config(WritesConfig(), workspace=WorkspaceConfig(enabled=True)).workspace is True

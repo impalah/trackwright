@@ -34,7 +34,6 @@ from trackwright.cubase import SCRIPT_PATH, install_script, script_status
 from trackwright.errors import TrackwrightError
 from trackwright.jsontypes import JsonObject
 
-STEPS = ("script", "config", "claude")
 SERVER_NAME = "trackwright"
 PINNED_VERSION = re.compile(r"trackwright==([0-9][^\s,\]\"']*)")
 YES = frozenset({"y", "yes", "s", "si", "sí"})

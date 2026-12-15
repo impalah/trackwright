@@ -12,9 +12,9 @@ import soundfile as sf
 
 from tests.unit.test_delivery_plan_tw1613 import make as delivery_service
 from tests.unit.test_final_qc_tw1611 import episode, tone
+from trackwright.core.final_checking import _Target
 from trackwright.core.policy import WritePolicy
 from trackwright.core.profiling import _delivery_out
-from trackwright.core.qc import _Target
 from trackwright.core.service import CubaseService
 from trackwright.errors import PreconditionFailedError
 from trackwright.fake import FakeCubase
