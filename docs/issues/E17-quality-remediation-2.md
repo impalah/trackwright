@@ -242,7 +242,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1717 Music analysis within a memory budget
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `frames.read_mono` reads the file in checked blocks into one preallocated float32 channel; `music.features` computes the spectrogram 2048 frames (about 20 s) at a time and keeps only the onset flux, the band and chroma features, once for the tempo and the loops (and for `seam_score` in a bed); `find_ending` squares the audio a minute at a time. `refine_end` computes the envelope only around the spans it compares (1 s of context; equal to the whole-file envelope within 0.1 %), and `find_loops` drops duplicate candidates before refining, so it refines only the loops it returns. Measured with `tracemalloc` on the 120 BPM pattern repeated, 16-bit stereo at 48 kHz: 10 minutes went from 1.86 GB and 5.1 s to 207 MB and 0.8 s; 20 minutes take 380 MB and 1.6 s, with the same tempo and loops. The results on the four synthetic songs of TW-1617 are identical to before; the music cache version is now 4 (float32 can move a loop end by a sample or two). No lower length limit was needed. Tests: `tests/unit/test_music_memory_tw1717.py` (20 minutes of stereo through the tool under the channel's size plus 200 MB; float32 mono gives the same tempo, ending and loops; features in chunks of 37 frames equal the whole spectrogram; the local envelope equals the whole file's; one refinement per loop returned).
 - **Priority:** 3
 - **Findings:** A-07, A-14.
 - **Scope:** read in float32 and compute the spectrogram and its features in chunks (or set a lower length limit for the music tools, documented); compute the envelope once in `refine_end` and deduplicate candidates before refining.

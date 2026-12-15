@@ -32,6 +32,7 @@ from trackwright.analysis.music import (
     Curve,
     Loop,
     estimate_tempo,
+    features,
     mono,
     plan_bed,
     refine_end,
@@ -414,7 +415,8 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         loop_end = refine_end(x, rate, bed.loop_start, bed.loop_end) if bed.align else bed.loop_end
         if loop_end > total or loop_end <= bed.loop_start:
             raise PreconditionFailedError("the aligned loop does not fit in the file", code="BAD_REQUEST")
-        score = seam_score(x, rate, estimate_tempo(x, rate), bed.loop_start, loop_end)
+        found = features(x, rate)
+        score = seam_score(x, rate, estimate_tempo(x, rate, found), bed.loop_start, loop_end, found)
         try:
             plan = plan_bed(Loop(bed.loop_start, loop_end, 1.0, bed.crossfade), total, bed.target_seconds,
                             ending_start=bed.ending_start, curve=bed.curve)  # fmt: skip

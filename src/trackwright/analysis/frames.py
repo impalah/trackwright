@@ -164,3 +164,16 @@ def iter_frames(
             yield framer.cut(prepare(data) if prepare is not None else data)
 
     return info, frames, framer, run()
+
+
+def read_mono(path: Path, info: AudioInfo, *, block_seconds: float = BLOCK_SECONDS) -> npt.NDArray[np.float32]:
+    """The whole file as one float32 channel (the mean of its channels), read in checked blocks (TW-1717, A-07):
+    the stereo float64 file is never held at once, so 10 minutes of stereo take 115 MB instead of 460."""
+    out = np.empty(info.frames, dtype=np.float32)  # filled in place: no second copy to join the pieces
+    filled = 0
+    for block in iter_blocks(path, info, round(info.rate * block_seconds)):
+        if filled + len(block) > len(out):  # the header undercounted (some compressed formats): grow
+            out = np.concatenate([out, np.empty(filled + len(block) - len(out), dtype=np.float32)])
+        out[filled : filled + len(block)] = block.mean(axis=1)
+        filled += len(block)
+    return out[:filled]

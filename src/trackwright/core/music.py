@@ -8,9 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import soundfile as sf
-
 from trackwright.analysis import decoded, probe
+from trackwright.analysis.frames import read_mono
 from trackwright.analysis.music import analyze
 from trackwright.core.analyzing import AnalyzingMixin
 from trackwright.core.models import EndingOut, LoopOut, MusicAnalysisOut
@@ -33,8 +32,8 @@ class MusicMixin(AnalyzingMixin):
         with decoded(path) as readable:
             info = probe(readable)
             self.policy.check_analysis(info.seconds)
-            data, rate = sf.read(str(readable), dtype="float64", always_2d=True)
-        result = analyze(data, rate, top=top)
+            data = read_mono(readable, info)  # TW-1717: float32, one channel, read in blocks
+        result = analyze(data, info.rate, top=top)
         tempo = result.tempo
         notes = []
         if not tempo.beats:

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -96,27 +97,55 @@ def mono(data: Audio) -> Audio:
     return data.mean(axis=1) if data.ndim == 2 else data
 
 
-def spectrogram(x: Audio) -> Audio:
-    """Magnitude spectrogram, frames in rows."""
-    if len(x) < FRAME:
-        return np.zeros((0, FRAME // 2 + 1))
-    windows = np.lib.stride_tricks.sliding_window_view(x, FRAME)[::HOP] * np.hanning(FRAME)
-    return np.asarray(np.abs(np.fft.rfft(windows, axis=1)), dtype=np.float64)
+CHUNK_FRAMES = 2048
+"""Spectrogram frames computed at a time (TW-1717, A-07): about 20 s at 48 kHz; only per-frame features are
+kept, never the whole spectrogram (3.35 GB for 10 minutes of stereo)."""
 
 
-def onset_strength(spec: Audio) -> Audio:
-    """Positive spectral flux of the log spectrogram, per frame."""
-    if len(spec) < 2:
-        return np.zeros(len(spec))
-    log = np.log1p(100 * spec)
-    flux = np.maximum(np.diff(log, axis=0), 0).sum(axis=1)
-    flux = np.concatenate([[0.0], flux])
-    return np.asarray(flux - np.convolve(flux, np.ones(16) / 16, mode="same"), dtype=np.float64).clip(min=0)
+@dataclass(frozen=True, slots=True)
+class Features:
+    """What the analyses need of the spectrogram, per frame of ``HOP`` samples."""
+
+    onset: Audio
+    """Positive spectral flux of the log spectrogram, less its local mean."""
+    timbre: Audio
+    """Log energy in ``BANDS`` bands, centred and normalised per frame."""
+    harmony: Audio
+    """Energy per pitch class, centred and normalised per frame."""
+
+    def __len__(self) -> int:
+        return len(self.onset)
 
 
-def estimate_tempo(x: Audio, rate: int) -> Tempo:
-    spec = spectrogram(x)
-    onset = onset_strength(spec)
+def features(x: Audio, rate: int) -> Features:
+    """The spectrogram's features, computed ``CHUNK_FRAMES`` frames at a time."""
+    count = 1 + (len(x) - FRAME) // HOP if len(x) >= FRAME else 0
+    window = np.hanning(FRAME)
+    flux: list[Audio] = []
+    bands: list[Audio] = []
+    chroma: list[Audio] = []
+    previous: Audio | None = None
+    for first in range(0, count, CHUNK_FRAMES):
+        last = min(count, first + CHUNK_FRAMES)
+        segment = np.asarray(x[first * HOP : (last - 1) * HOP + FRAME], dtype=np.float64)
+        frames = np.lib.stride_tricks.sliding_window_view(segment, FRAME)[::HOP] * window
+        spec = np.abs(np.fft.rfft(frames, axis=1))
+        log = np.log1p(100 * spec)
+        before = log[:1] if previous is None else previous[None, :]
+        rises = np.maximum(np.diff(np.concatenate([before, log]), axis=0), 0).sum(axis=1)
+        flux.append(rises)
+        previous = log[-1]
+        bands.append(band_features(spec, rate))
+        chroma.append(chroma_features(spec, rate))
+    raw = np.concatenate(flux) if flux else np.zeros(0)
+    onset = (raw - np.convolve(raw, np.ones(16) / 16, mode="same")).clip(min=0) if len(raw) >= 2 else np.zeros(len(raw))
+    timbre = _normalised(np.concatenate(bands)) if bands else np.zeros((0, BANDS))
+    harmony = _normalised(np.concatenate(chroma)) if chroma else np.zeros((0, 12))
+    return Features(np.asarray(onset, dtype=np.float64), timbre, harmony)
+
+
+def estimate_tempo(x: Audio, rate: int, found: Features | None = None) -> Tempo:
+    onset = (found or features(x, rate)).onset
     fps = rate / HOP
     if len(onset) < fps * 4 or not np.any(onset):
         return Tempo(None, 0.0)
@@ -207,23 +236,37 @@ def nearest_zero(x: Audio, rate: int, at: float) -> float:
     return float(crossings[np.argmin(np.abs(crossings - centre))] / rate)
 
 
+ENVELOPE_PAD = 1.0
+"""Seconds of audio on each side of a span whose envelope is computed (TW-1717): the Hilbert transform and the
+40 Hz smoothing settle well within it, so the span's envelope is the whole file's."""
+
+
+def _envelope(x: Audio, rate: int, lo: int, hi: int) -> Audio:
+    """The smoothed amplitude envelope of ``x[lo:hi]``, computed with ``ENVELOPE_PAD`` of context around it."""
+    pad = round(ENVELOPE_PAD * rate)
+    a, b = max(0, lo - pad), min(len(x), hi + pad)
+    part = np.abs(signal.hilbert(np.asarray(x[a:b], dtype=np.float64)))
+    part = signal.sosfiltfilt(signal.butter(2, 40, fs=rate, output="sos"), part)
+    return np.asarray(part[lo - a : hi - a], dtype=np.float64)
+
+
 def refine_end(x: Audio, rate: int, start: float, end: float) -> float:
     """``end`` moved so the audio after it lines up with the audio after ``start``: first the envelopes
-    (within 80 ms, the rhythm), then the waveforms (within 3 ms, the phase)."""
-    envelope = np.abs(signal.hilbert(x))
-    envelope = signal.sosfiltfilt(signal.butter(2, 40, fs=rate, output="sos"), envelope)
+    (within 80 ms, the rhythm), then the waveforms (within 3 ms, the phase). Only the spans compared are read
+    (TW-1717, A-14: the envelope of the whole file, once per candidate, took 2.3 s on a 3-minute file)."""
 
-    def best(curve: Audio, at: float, reach: float, length: float) -> float:
-        ref = curve[round(start * rate) : round((start + length) * rate)]
+    def best(curve: Callable[[int, int], Audio], at: float, reach: float, length: float) -> float:
+        a, b = round(start * rate), min(len(x), round((start + length) * rate))
         lo = max(0, round((at - reach) * rate))
-        seg = curve[lo : round((at + reach + length) * rate)]
+        hi = min(len(x), round((at + reach + length) * rate))
+        ref, seg = curve(a, b), curve(lo, hi) if hi > lo else np.zeros(0)
         if len(ref) < 2 or len(seg) <= len(ref):
             return at
         corr = signal.correlate(seg - seg.mean(), ref - ref.mean(), mode="valid", method="fft")
         return float((lo + int(np.argmax(corr))) / rate)
 
-    coarse = best(envelope, end, 0.08, 2.0)
-    return round(best(x, coarse, 0.003, 0.5), 5)
+    coarse = best(lambda lo, hi: _envelope(x, rate, lo, hi), end, 0.08, 2.0)
+    return round(best(lambda lo, hi: np.asarray(x[lo:hi], dtype=np.float64), coarse, 0.003, 0.5), 5)
 
 
 def find_loops(
@@ -234,19 +277,19 @@ def find_loops(
     before: float | None = None,
     min_seconds: float = 4.0,
     top: int = 5,
+    found: Features | None = None,
 ) -> list[Loop]:
     """The best loop candidates before ``before``: for each repetition lag (whole bars when there is a beat),
     the point where the two passes agree best within SEAM_WINDOW, and the end lined up with the start.
 
     Agreement is the lower of the timbre and the harmony similarities, frame by frame, averaged over the
     window: a seam is only as good as the worse of the two."""
-    spec = spectrogram(x)
-    if len(spec) == 0:
+    feats = found or features(x, rate)
+    if len(feats) == 0:
         return []
     fps = rate / HOP
-    timbre = _normalised(band_features(spec, rate))
-    harmony = _normalised(chroma_features(spec, rate))
-    usable = len(spec) if before is None else min(len(spec), int(before * fps))
+    timbre, harmony = feats.timbre, feats.harmony
+    usable = len(feats) if before is None else min(len(feats), int(before * fps))
     bar = 4 * 60 / tempo.bpm if tempo.beats and tempo.bpm else None
     # The seam goes where the passes agree best within 1 s (the seams the user approved by ear, TW-1617); the
     # loop is ranked by the agreement over a bar on each side of that point, which catches a jump between two
@@ -257,7 +300,7 @@ def find_loops(
         lags = [round(k * bar * fps) for k in range(1, int(MAX_LOOP_SECONDS / bar) + 1) if k * bar >= min_seconds]
     else:
         lags = list(range(round(min_seconds * fps), round(MAX_LOOP_SECONDS * fps), max(1, round(fps / 4))))
-    found: list[tuple[float, int, int]] = []
+    candidates: list[tuple[float, int, int]] = []
     for lag in lags:
         count = usable - lag
         if count <= 2 * half:
@@ -269,36 +312,39 @@ def find_loops(
         local = np.convolve(agree, np.ones(2 * near) / (2 * near), mode="same")
         wide = np.convolve(agree, np.ones(2 * half) / (2 * half), mode="same")
         point = half + int(np.argmax(local[half:-half]))
-        found.append((float(wide[point]), lag, point))
-    found.sort(key=lambda f: (-round(f[0], 2), f[1]))  # the best seams first; on a tie, the shortest loop
+        candidates.append((float(wide[point]), lag, point))
+    candidates.sort(key=lambda f: (-round(f[0], 2), f[1]))  # the best seams first; on a tie, the shortest loop
     beat = 60 / tempo.bpm if tempo.beats and tempo.bpm else None
     fade = round(beat / 2, 3) if beat else 0.1
-    loops: list[Loop] = []
-    for score, lag, point in found:
-        start = point / fps
-        end = refine_end(x, rate, start, start + lag / fps)
-        if all(abs(start - o.start) > 1.0 or abs(end - o.end) > 1.0 for o in loops):
-            loops.append(Loop(round(start, 5), end, round(max(0.0, score), 3), fade,
-                              round((lag / fps) / bar) if bar else None))  # fmt: skip
-        if len(loops) == top:
+    kept: list[tuple[float, int, float, float]] = []  # TW-1717 (A-14): duplicates dropped before refining
+    for score, lag, point in candidates:
+        start, end = point / fps, (point + lag) / fps
+        if all(abs(start - s) > 1.0 or abs(end - e) > 1.0 for _, _, s, e in kept):
+            kept.append((score, lag, start, end))
+        if len(kept) == top:
             break
-    return loops
+    return [
+        Loop(round(start, 5), refine_end(x, rate, start, end), round(max(0.0, score), 3), fade,
+             round((lag / fps) / bar) if bar else None)
+        for score, lag, start, end in kept
+    ]  # fmt: skip
 
 
-def seam_score(x: Audio, rate: int, tempo: Tempo, start: float, end: float) -> float | None:
+def seam_score(  # noqa: PLR0917  (the music, its tempo and the seam)
+    x: Audio, rate: int, tempo: Tempo, start: float, end: float, found: Features | None = None
+) -> float | None:
     """How well the jump from ``end`` back to ``start`` agrees, as :func:`find_loops` ranks its candidates (a bar
     on each side, timbre and harmony): for a loop the user marked (TW-1618). None when there is too little
     audio around the seam (a whole file looped on itself)."""
-    spec = spectrogram(x)
+    feats = found or features(x, rate)
     fps = rate / HOP
     bar = 4 * 60 / tempo.bpm if tempo.beats and tempo.bpm else None
     half = max(1, round((bar or SEAM_WINDOW) * fps))
     first, lag = round(start * fps), round((end - start) * fps)
-    lo, hi = max(0, first - half), min(first + half, len(spec) - lag)
+    lo, hi = max(0, first - half), min(first + half, len(feats) - lag)
     if lag <= 0 or hi - lo < max(1, round(SEAM_WINDOW * fps)):
         return None
-    timbre = _normalised(band_features(spec, rate))
-    harmony = _normalised(chroma_features(spec, rate))
+    timbre, harmony = feats.timbre, feats.harmony
     agree = np.minimum(
         np.sum(timbre[lo:hi] * timbre[lo + lag : hi + lag], axis=1),
         np.sum(harmony[lo:hi] * harmony[lo + lag : hi + lag], axis=1),
@@ -329,7 +375,11 @@ def find_ending(x: Audio, rate: int, tempo: Tempo) -> Ending | None:
     count = len(x) // window
     if count < 10:
         return None
-    rms = np.sqrt(np.mean(x[: count * window].reshape(count, window) ** 2, axis=1))
+    windows = x[: count * window].reshape(count, window)
+    step = 600  # windows at a time (a minute): the square of the whole file is never held (TW-1717)
+    rms = np.concatenate([
+        np.sqrt(np.mean(np.square(windows[i : i + step], dtype=np.float64), axis=1)) for i in range(0, count, step)
+    ])  # fmt: skip
     level = 20 * np.log10(np.maximum(rms, 1e-12))
     audible = level > -60
     if not audible.any():
@@ -346,11 +396,13 @@ def find_ending(x: Audio, rate: int, tempo: Tempo) -> Ending | None:
     return Ending(round(start, 3), round(tail, 3), round((last + 1) * 0.1, 3))
 
 
-def analyze(data: Audio, rate: int, *, top: int = 5) -> MusicAnalysis:
-    x = mono(np.asarray(data, dtype=np.float64))
-    tempo = estimate_tempo(x, rate)
+def analyze(data: Audio | npt.NDArray[np.float32], rate: int, *, top: int = 5) -> MusicAnalysis:
+    """Tempo, loops and ending of ``data`` (frames, or frames x channels; float32 keeps half the memory)."""
+    x = mono(np.asarray(data))
+    found = features(x, rate)  # TW-1717: once, for the tempo and the loops
+    tempo = estimate_tempo(x, rate, found)
     ending = find_ending(x, rate, tempo)
-    loops = find_loops(x, rate, tempo, before=ending.start if ending else None, top=top)
+    loops = find_loops(x, rate, tempo, before=ending.start if ending else None, top=top, found=found)
     return MusicAnalysis(len(x) / rate, tempo, loops, ending)
 
 
