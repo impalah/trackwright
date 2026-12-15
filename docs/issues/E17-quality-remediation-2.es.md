@@ -140,7 +140,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1709 Actualizaciones concurrentes de los archivos del espacio de trabajo
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15). `workspace.file_lock()` (un lock de hilo por archivo más `flock`, nunca a través de un enlace) y `Workspace.locked()` (`Trackwright/.lock`) envuelven la lectura-modificación-escritura de `state.json` en record/forget de `cubase_workspace` y en `record_import`; la caché de análisis vuelve a leer `hashes.json` bajo `analysis/.hashes.lock` antes de añadir. Tests en `tests/unit/test_workspace_lock_tw1709.py` (30 hilos, tres procesos, 30 hashes concurrentes); sin los locks fallan tres de ellos en cada una de tres ejecuciones
 - **Prioridad:** 2
 - **Hallazgos:** D-07.
 - **Alcance:** un bloqueo por espacio de trabajo (un bloqueo de hilo más `fcntl.flock` sobre `Trackwright/.lock`) en cada lectura-modificación-escritura de `state.json` (`_own`, `record`, `forget`, `record_import`) y del `hashes.json` de la caché.

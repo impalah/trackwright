@@ -140,7 +140,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1709 Concurrent updates of workspace files
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `workspace.file_lock()` (a thread lock per file plus `flock`, never through a link) and `Workspace.locked()` (`Trackwright/.lock`) wrap the read-modify-write of `state.json` in `cubase_workspace` record/forget and in `record_import`; the analysis cache re-reads `hashes.json` under `analysis/.hashes.lock` before adding to it. Tests in `tests/unit/test_workspace_lock_tw1709.py` (30 threads, three processes, 30 concurrent hashes); without the locks three of them fail in each of three runs
 - **Priority:** 2
 - **Findings:** D-07.
 - **Scope:** a per-workspace lock (a thread lock plus `fcntl.flock` on `Trackwright/.lock`) around every read-modify-write of `state.json` (`_own`, `record`, `forget`, `record_import`) and of the cache's `hashes.json`.

@@ -327,33 +327,34 @@ def renders_of(space: Workspace) -> list[Path]:
 
 def record_import(space: Workspace, render: Path, provenance: Provenance, track_uid: str, track_name: str) -> State:
     """Record the render and the track it was imported on as the skill's (a re-run finds and replaces them)."""
-    state = space.load_state()
-    when = now()
-    key = f"{RENDERS}/{render.name}"
-    state.record(
-        OwnedItem(
-            kind="render",
-            key=key,
-            skill=provenance.skill,
-            run=provenance.run,
-            updated=when,
-            details={"track_uid": track_uid, "position": provenance.position},
+    with space.locked():  # TW-1709
+        state = space.load_state()
+        when = now()
+        key = f"{RENDERS}/{render.name}"
+        state.record(
+            OwnedItem(
+                kind="render",
+                key=key,
+                skill=provenance.skill,
+                run=provenance.run,
+                updated=when,
+                details={"track_uid": track_uid, "position": provenance.position},
+            )
         )
-    )
-    state.record(
-        OwnedItem(
-            kind="track",
-            key=track_uid,
-            skill=provenance.skill,
-            run=provenance.run,
-            updated=when,
-            details={
-                "name": track_name,
-                "render": key,
-                "replaces": provenance.track,
-                "replaces_uid": provenance.track_uid,
-            },
+        state.record(
+            OwnedItem(
+                kind="track",
+                key=track_uid,
+                skill=provenance.skill,
+                run=provenance.run,
+                updated=when,
+                details={
+                    "name": track_name,
+                    "render": key,
+                    "replaces": provenance.track,
+                    "replaces_uid": provenance.track_uid,
+                },
+            )
         )
-    )
-    space.save_state(state)
-    return state
+        space.save_state(state)
+        return state

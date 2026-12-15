@@ -160,34 +160,37 @@ class WorkspaceMixin(ServiceBase):
             path=str(space.path),
             exists=space.exists,
         )
-        state = space.load_state()
-        item_kind: ItemKind = kind  # type: ignore[assignment]  # checked above
-        before = state.find(item_kind, key)
-        out.before = before.model_dump(mode="json") if before is not None else None
-        if action == "record":
-            if not skill or not run:
-                raise PreconditionFailedError("give 'skill' and 'run' to record an item", code="BAD_REQUEST")
-            merged = {**before.details, **(details or {})} if before is not None and before.skill == skill else details
-            try:
-                item = OwnedItem(kind=item_kind, key=key, skill=skill, run=run, updated=now(), details=merged or {})
-                out.after = item.model_dump(mode="json")
-            except (ValidationError, PydanticSerializationError) as exc:
-                reason = {"reason": str(exc)[:500]}
-                raise PreconditionFailedError("not a valid item", code="BAD_REQUEST", details=reason) from exc
-            if before is not None and before.skill != skill:
-                out.notes.append(f"recorded by {before.skill!r} until now: the newest creator owns it")
-            state.record(item)
-        else:
-            out.after = None
-            if before is None:
-                out.notes.append("nothing recorded under that kind and key")
-            state.forget(item_kind, key)
-        if dry_run:
+        with space.locked():  # TW-1709: the whole read-modify-write
+            state = space.load_state()
+            item_kind: ItemKind = kind  # type: ignore[assignment]  # checked above
+            before = state.find(item_kind, key)
+            out.before = before.model_dump(mode="json") if before is not None else None
+            if action == "record":
+                if not skill or not run:
+                    raise PreconditionFailedError("give 'skill' and 'run' to record an item", code="BAD_REQUEST")
+                merged = (
+                    {**before.details, **(details or {})} if before is not None and before.skill == skill else details
+                )
+                try:
+                    item = OwnedItem(kind=item_kind, key=key, skill=skill, run=run, updated=now(), details=merged or {})
+                    out.after = item.model_dump(mode="json")
+                except (ValidationError, PydanticSerializationError) as exc:
+                    reason = {"reason": str(exc)[:500]}
+                    raise PreconditionFailedError("not a valid item", code="BAD_REQUEST", details=reason) from exc
+                if before is not None and before.skill != skill:
+                    out.notes.append(f"recorded by {before.skill!r} until now: the newest creator owns it")
+                state.record(item)
+            else:
+                out.after = None
+                if before is None:
+                    out.notes.append("nothing recorded under that kind and key")
+                state.forget(item_kind, key)
+            if dry_run:
+                return out
+            space.save_state(state)  # NO_WORKSPACE when the folder does not exist
+            out.status = "recorded" if action == "record" else "forgotten"
+            out.has_state = True
+            out.has_profile = (space.path / PROFILE_FILE).is_file()
+            out.owned = dict(Counter(f"{i.skill}:{i.kind}" for i in state.items))
+            out.items = [i.model_dump(mode="json") for i in state.items[:MAX_ITEMS]]
             return out
-        space.save_state(state)  # NO_WORKSPACE when the folder does not exist
-        out.status = "recorded" if action == "record" else "forgotten"
-        out.has_state = True
-        out.has_profile = (space.path / PROFILE_FILE).is_file()
-        out.owned = dict(Counter(f"{i.skill}:{i.kind}" for i in state.items))
-        out.items = [i.model_dump(mode="json") for i in state.items[:MAX_ITEMS]]
-        return out

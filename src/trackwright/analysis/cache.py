@@ -21,7 +21,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from trackwright.jsontypes import JsonObject
-from trackwright.workspace import atomic_write
+from trackwright.workspace import atomic_write, file_lock
 
 HASHES = "hashes.json"
 CACHE_VERSION = 1
@@ -79,8 +79,10 @@ class AnalysisCache:
                 return FileIdentity(str(path), stat.st_size, stat.st_mtime_ns, sha)
         sha = _sha256(path)
         if self.writable and self.folder is not None:
-            known[str(path)] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "sha256": sha}
-            atomic_write(self.folder / HASHES, (json.dumps(known, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+            with file_lock(self.folder / ".hashes.lock"):  # TW-1709: re-read under the lock, keep the others' hashes
+                known = self._hashes()
+                known[str(path)] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "sha256": sha}
+                atomic_write(self.folder / HASHES, (json.dumps(known, indent=2, sort_keys=True) + "\n").encode("utf-8"))
         return FileIdentity(str(path), stat.st_size, stat.st_mtime_ns, sha)
 
     def get(self, key: str) -> JsonObject | None:
