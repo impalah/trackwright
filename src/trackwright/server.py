@@ -368,13 +368,17 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
             str | None,
             Field(description="edit ONLY this track (action 'delete' only, e.g. a cough on one microphone)"),
         ] = None,
+        allow_protected: Annotated[
+            bool, Field(description="edit inside a protected range of the episode profile (the user agreed)")
+        ] = False,
         dry_run: DryRunArg = True,
     ) -> RangeEditOut:
         return await run(
             lambda: service.edit_range(
-                start, end, action, unit=unit, verify_track=verify_track, track=track, dry_run=dry_run
+                start, end, action, unit=unit, verify_track=verify_track, track=track,
+                allow_protected=allow_protected, dry_run=dry_run,
             )
-        )
+        )  # fmt: skip
 
     # ------------------------------------------------------------------ plugin presets (TW-1205)
     @server.tool(
@@ -587,9 +591,17 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
         data: Annotated[
             dict[str, Any] | None, Field(description="write_*: the whole profile, as the TOML file's tables")
         ] = None,
+        expected_before_sha256: Annotated[
+            str | None,
+            Field(description="write_*: the dry run's before_sha256; refused with CHANGED if the file changed since"),
+        ] = None,
         dry_run: DryRunArg = True,
     ) -> ProfileOut:
-        return await run(lambda: service.profile(action, show=show, data=data, dry_run=dry_run))
+        return await run(
+            lambda: service.profile(
+                action, show=show, data=data, expected_before_sha256=expected_before_sha256, dry_run=dry_run
+            )
+        )
 
     # ------------------------------------------------------------------ final QC (TW-1611)
     @server.tool(
@@ -908,12 +920,16 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
         ] = None,
         skill: Annotated[str, Field(min_length=1, max_length=64, description="the skill that renders")] = "manual",
         run_id: Annotated[str | None, Field(max_length=64, description="identifier of the skill run")] = None,
+        allow_protected: Annotated[
+            bool, Field(description="gain, level, clip: render over a protected range (the user agreed)")
+        ] = False,
         dry_run: DryRunArg = True,
     ) -> RenderOut:
         return await run(
             lambda: service.render(
                 action, file=file, start=start, process=process, gain_db=gain_db, ducking=ducking, bed=bed,
-                clip=clip, level=level, name=name, track=track, skill=skill, run=run_id, dry_run=dry_run,
+                clip=clip, level=level, name=name, track=track, skill=skill, run=run_id,
+                allow_protected=allow_protected, dry_run=dry_run,
             )
         )  # fmt: skip
 

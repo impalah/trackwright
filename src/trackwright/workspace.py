@@ -31,11 +31,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from trackwright.errors import PreconditionFailedError
 from trackwright.jsontypes import JsonObject
-from trackwright.profiles import Settings, profile_toml
+from trackwright.profiles import SHOW_NAME, Settings, profile_toml
 
 FOLDER = "Trackwright"
 SUBFOLDERS = ("renders", "previews", "analysis", "reports")
@@ -106,6 +106,14 @@ class EpisodeProfile(Settings):
     show: str | None = Field(default=None, description="show profile name (~/.config/trackwright/shows/<show>.toml)")
     protected: list[ProtectedRange] = Field(default_factory=list)
     notes: str = ""
+
+    @field_validator("show")
+    @classmethod
+    def _show_name(cls, value: str | None) -> str | None:
+        """TW-1712 (D-14): the same names a show profile file may have; a bad one is refused when written."""
+        if value is not None and not SHOW_NAME.match(value):
+            raise ValueError("not a show name (letters, digits, '-' and '_', up to 64)")
+        return value
 
 
 def now() -> datetime:

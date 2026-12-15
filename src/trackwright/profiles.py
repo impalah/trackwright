@@ -25,7 +25,7 @@ from importlib import resources
 from typing import Any, Literal
 
 import tomli_w
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError, model_validator
 
 from trackwright.errors import PreconditionFailedError
 
@@ -84,7 +84,7 @@ class DeliveryProfile(_Model):
     normalization_lufs: float | None = Field(default=None, ge=-40, le=0)
     codecs: list[str] = Field(default_factory=list, description="accepted or recommended, e.g. mp3, aac")
     channels: list[Literal["mono", "stereo"]] = Field(default_factory=list)
-    sample_rates: list[int] = Field(default_factory=list)
+    sample_rates: list[PositiveInt] = Field(default_factory=list)
     bitrate_kbps: int | None = Field(default=None, gt=0, description="recommended")
     min_bitrate_kbps: int | None = Field(default=None, gt=0)
     max_bitrate_kbps: int | None = Field(default=None, gt=0)

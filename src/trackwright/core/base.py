@@ -285,6 +285,32 @@ class ServiceBase:
         space = Workspace(folder)
         return space, space.subfolder(sub)
 
+    def protected_overlaps(self, start: float, end: float) -> list[tuple[float, float, str]]:
+        """The episode profile's protected ranges that ``start``..``end`` overlaps (TW-1712, D-11). No project
+        folder or no profile: none (nothing was protected); an unreadable profile raises BAD_WORKSPACE."""
+        folder, _why = self.project_folder()
+        if folder is None or not folder.is_dir():
+            return []
+        space = Workspace(folder)
+        profile = space.load_profile() if space.exists else None
+        if profile is None:
+            return []
+        return [(r.start, r.end, r.note) for r in profile.protected if r.start < end and r.end > start]
+
+    def guard_protected(self, start: float, end: float, *, allow: bool, notes: list[str]) -> None:
+        """Refuse with PROTECTED_RANGE, or record the user's override in ``notes``."""
+        overlaps = self.protected_overlaps(start, end)
+        if not overlaps:
+            return
+        spans = ", ".join(f"{a:g}-{b:g} s" + (f" ({n})" if n else "") for a, b, n in overlaps)
+        if not allow:
+            raise PreconditionFailedError(
+                f"{start:g}-{end:g} s overlaps protected ranges of the episode profile: {spans}; ask the user, "
+                "and pass allow_protected only if they agree", code="PROTECTED_RANGE",
+                details={"protected": [[a, b] for a, b, _ in overlaps]},
+            )  # fmt: skip
+        notes.append(f"allow_protected: changed inside the protected ranges {spans}, as the user agreed")
+
     def wait_until(self, read: Callable[[], T], done: Callable[[T], bool]) -> T:
         """Re-read until ``done`` or the settle timeout (values that arrive through callbacks lag a little)."""
         deadline = time.monotonic() + self._settle_timeout

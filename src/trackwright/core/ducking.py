@@ -130,6 +130,9 @@ class DuckingMixin(ProfilesMixin):
         if spec.use_protected:
             resolved = self.profile("resolve")
             protected = [(float(r["start"]), float(r["end"])) for r in resolved.protected]
+            if resolved.episode_path is None:  # TW-1712 (D-14): say so rather than duck over them silently
+                notes.append("the episode profile could not be read (the project folder is unknown): its "
+                             "protected ranges, if any, were not kept up")  # fmt: skip
         if speech.contrast_db is not None and speech.contrast_db < SpeechCriteria().on_db:
             notes.append("little contrast in the voice export: is it the voice tracks alone?")
         overrides = [Override(o.start, o.end, o.mode, o.depth_db, o.note) for o in spec.overrides]

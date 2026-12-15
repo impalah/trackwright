@@ -508,6 +508,9 @@ class ProfileOut(_Out):
     )
     shows: list[str] = Field(default_factory=list, description="shows: the show profiles found")
     before: str | None = Field(default=None, description="write: the file now (null if new)")
+    before_sha256: str | None = Field(
+        default=None, description="write: SHA-256 of the file now (of nothing if new); pass it to the write"
+    )
     after: str | None = Field(default=None, description="write: the file as it would be written")
     changed: bool | None = None
     notes: list[str] = Field(default_factory=list)

@@ -197,6 +197,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         track: str | None = None,
         skill: str = "manual",
         run: str | None = None,
+        allow_protected: bool = False,
         dry_run: bool = True,
     ) -> RenderOut:
         if action == "list":
@@ -241,6 +242,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         out = RenderOut(action="render", dry_run=dry_run, status="planned", workspace=str(space.path),
                         notes=list(duck_notes))  # fmt: skip
         notes = out.notes
+        self._render_guards(process, source, position, out_seconds, level_spec, allow=allow_protected, notes=notes)
         if dry_run:
             out.render = RenderItemOut(
                 file=str(target), provenance=str(provenance_path(target)), skill=skill, run=run_id,
@@ -312,6 +314,31 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         out.status = "done"
         out.render = item_out(target, provenance, check=False)
         self._after_render(out, target, peak, position, replaced)
+
+    def _render_guards(
+        self, process: str, source: Path, position: float, seconds: float, level: LevelSpec | None, *,
+        allow: bool, notes: list[str],
+    ) -> None:  # fmt: skip
+        """TW-1712: protected ranges (duck keeps them up by itself; a bed is music under them), and a level
+        object on its own voice file."""
+        if process in ("gain", "level", "clip"):
+            self.guard_protected(position, position + seconds, allow=allow, notes=notes)
+        if level is not None:
+            self._check_level_source(level, source, position)
+
+    @staticmethod
+    def _check_level_source(spec: LevelSpec, source: Path, position: float) -> None:
+        """A level object applies to the voice file it was planned on, placed where it was (TW-1712, D-15)."""
+        if spec.voice_start is not None and abs(spec.voice_start - position) > 0.001:
+            raise PreconditionFailedError(
+                f"the level object was planned with the voice at {spec.voice_start:g} s, not {position:g} s: give "
+                "start as in cubase_leveling_plan", code="LEVEL_MISMATCH",
+            )  # fmt: skip
+        if spec.voice_sha256 is not None and spec.voice_sha256 != sha256(source):
+            raise PreconditionFailedError(
+                f"the level object was planned on another file than {source.name} (or the file changed since): "
+                "plan again with cubase_leveling_plan", code="LEVEL_MISMATCH",
+            )  # fmt: skip
 
     def _library_licence(self, source: Path, confirmed: str | None) -> LicenceRecord | None:
         """A clip or bed of a library sound carries its licence; without a valid sidecar, only the user's explicit

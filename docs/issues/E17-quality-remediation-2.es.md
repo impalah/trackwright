@@ -176,7 +176,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1712 Perfiles y rangos protegidos que hace cumplir el servidor
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15). `cubase_edit_range` y los renders `gain`, `level` y `clip` se rechazan con `PROTECTED_RANGE` (ya en el dry run) salvo con `allow_protected`, que se anota en el resultado. El ducking avisa cuando no se puede leer el perfil del episodio. El punto 3 siguió el camino que no rompe nada: `start` conserva su valor por defecto, y el objeto de nivel lleva ahora `voice_sha256` y `voice_start`, así que otro archivo u otro inicio se rechaza con `LEVEL_MISMATCH` (los objetos anteriores no los tienen y no se comprueban). Perfiles: se valida el nombre del programa del episodio, las frecuencias de muestreo deben ser positivas, se rechaza un mínimo de tasa de bits por encima de su máximo (TW-1711), se avisa al sustituir un perfil de entrega incorporado, y `expected_before_sha256` (del `before_sha256` del dry run) rechaza con `CHANGED`. Tests en `tests/unit/test_protected_tw1712.py`, incluida la sonda p3 de la revisión
 - **Prioridad:** 2
 - **Hallazgos:** D-11, D-14, D-15.
 - **Alcance:**

@@ -158,6 +158,7 @@ class RangeMixin(ProjectMixin):
         unit: str = "seconds",
         verify_track: str | None = None,
         track: str | None = None,
+        allow_protected: bool = False,
         dry_run: bool = True,
     ) -> RangeEditOut:
         if action not in ACTION_KEYS:
@@ -191,6 +192,7 @@ class RangeMixin(ProjectMixin):
             verify_track=self.track_info(probe_item).name if probe_item else None,
             notes=["Edit > Undo in Cubase reverts it", "the project is not saved"],
         )
+        self.guard_protected(start_s, end_s, allow=allow_protected, notes=out.notes)  # TW-1712, also in a dry run
         if dry_run:
             return out
         if target is not None:

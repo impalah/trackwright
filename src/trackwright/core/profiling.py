@@ -8,6 +8,7 @@ the user) and is a dry run by default: the plan shows the TOML before and after.
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -55,6 +56,7 @@ class ProfilesMixin(ServiceBase):
         *,
         show: str | None = None,
         data: JsonObject | None = None,
+        expected_before_sha256: str | None = None,
         dry_run: bool = True,
     ) -> ProfileOut:
         if action not in ACTIONS:
@@ -62,7 +64,8 @@ class ProfilesMixin(ServiceBase):
         if action == "shows":
             return self._list_shows()
         if action in ("write_show", "write_episode"):
-            return self._write_profile(action, show=show, data=data, dry_run=dry_run)
+            return self._write_profile(action, show=show, data=data, expected=expected_before_sha256,
+                                       dry_run=dry_run)  # fmt: skip
         return self._resolve_profile(action, show=show)
 
     # ------------------------------------------------------------------ reading
@@ -141,7 +144,9 @@ class ProfilesMixin(ServiceBase):
         return out
 
     # ------------------------------------------------------------------ writing
-    def _write_profile(self, action: str, *, show: str | None, data: JsonObject | None, dry_run: bool) -> ProfileOut:
+    def _write_profile(
+        self, action: str, *, show: str | None, data: JsonObject | None, expected: str | None, dry_run: bool
+    ) -> ProfileOut:
         self.policy.check_workspace()
         if data is None:
             raise PreconditionFailedError("give the whole profile in 'data'", code="BAD_REQUEST")
@@ -170,12 +175,23 @@ class ProfilesMixin(ServiceBase):
             except ValidationError as exc:
                 raise _invalid("episode profile", exc) from exc
             episode_space = space
-        out.before = path.read_text(encoding="utf-8") if path.is_file() else None
+        raw = path.read_bytes() if path.is_file() else None
+        out.before = raw.decode("utf-8", errors="replace") if raw is not None else None
+        out.before_sha256 = hashlib.sha256(raw if raw is not None else b"").hexdigest()
         out.after = profile_toml(profile)
         out.changed = out.before != out.after
+        replaced = sorted(set(profile.delivery.profiles) & set(builtin_delivery()))
+        if replaced:
+            out.notes.append(f"replaces the built-in delivery profiles {replaced} with its own (TW-1712)")
         if dry_run:
-            out.notes.append("dry run: show the user 'after' and write it only once they agree")
+            out.notes.append("dry run: show the user 'after' and write it only once they agree; pass before_sha256 "
+                             "as expected_before_sha256 so a file changed meanwhile is not overwritten")  # fmt: skip
             return out
+        if expected is not None and expected != out.before_sha256:
+            raise PreconditionFailedError(
+                f"{path.name} changed after the dry run: read it again and show the user the new plan",
+                code="CHANGED", details={"path": str(path)},
+            )  # fmt: skip
         if isinstance(profile, EpisodeProfile) and episode_space is not None:
             episode_space.save_profile(profile)  # refuses without a workspace (NO_WORKSPACE)
         else:

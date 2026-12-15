@@ -176,7 +176,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1712 Profiles and protected ranges enforced by the server
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `cubase_edit_range` and the `gain`, `level` and `clip` renders refuse with `PROTECTED_RANGE` (already in the dry run) unless `allow_protected`, which is noted in the result. Ducking notes when the episode profile cannot be read. Point 3 took the non-breaking route: `start` keeps its default, and the level object now carries `voice_sha256` and `voice_start`, so another file or another start is refused with `LEVEL_MISMATCH` (objects from before have neither and are not checked). Profiles: the episode's show name is validated, sample rates must be positive, a minimum bit rate above its maximum is refused (TW-1711), replacing a built-in delivery profile is noted, and `expected_before_sha256` (from the dry run's `before_sha256`) refuses with `CHANGED`. Tests in `tests/unit/test_protected_tw1712.py`, including the review's probe p3
 - **Priority:** 2
 - **Findings:** D-11, D-14, D-15.
 - **Scope:**

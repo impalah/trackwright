@@ -26,6 +26,7 @@ from trackwright.core.ducking import DuckingMixin
 from trackwright.core.models import LevelingPlanOut, LevelSegmentOut, LevelVoiceOut
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.jsontypes import JsonObject
+from trackwright.renders import sha256
 
 MAX_VOICES = 8
 MAX_SEGMENTS = 500
@@ -47,6 +48,8 @@ class LevelSpec(BaseModel):
     gains: list[tuple[float, float, float]] = Field(min_length=1, description="[start, end, gain_db] each")
     ramp: float = Field(default=0.2, ge=0, le=2)
     max_gain_db: float = Field(default=12.0, gt=0, le=24)
+    voice_sha256: str | None = Field(default=None, description="TW-1712: the voice file the plan was made on")
+    voice_start: float | None = Field(default=None, ge=0, description="TW-1712: and where it was placed")
 
 
 def parse_level(raw: JsonObject | None) -> LevelSpec:
@@ -108,7 +111,9 @@ class LevelingMixin(DuckingMixin, AnalyzingMixin):
                 voice_gain_db=level.voice_gain_db, segments_total=len(segs), corrected=len(corrected),
                 bounded=sum(1 for s in segs if "bounded" in s.reason), gain_range_db=[min(totals), max(totals)],
                 segments=[LevelSegmentOut(**_fields(s)) for s in segs[offset : offset + limit]],
-                compare=_compare(segs), level=_level_object(level.gains, ramp, max_gain_db),
+                compare=_compare(segs),
+                level={**_level_object(level.gains, ramp, max_gain_db),
+                       "voice_sha256": sha256(Path(spec.file).expanduser()), "voice_start": spec.start},
             )  # fmt: skip
             out.voices.append(voice)
             if level.loudness_lufs is None:
