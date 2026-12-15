@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from trackwright.core.base import MIXER, ServiceBase, operation
+from trackwright.core.base import MIXER, ServiceBase, read_operation
 from trackwright.core.models import Metronome, ProjectOut, Roll, Signature, Span
 from trackwright.core.tags import Transport
 from trackwright.core.timefmt import SECONDS_TOLERANCE, bars_tuple, format_seconds, parse_seconds
@@ -176,7 +176,7 @@ class ProjectMixin(ServiceBase):
             return None
         return parse_signature(str(param.get("display") or ""))
 
-    @operation
+    @read_operation
     def get_project(self, *, include_folders: bool = True) -> ProjectOut:
         objects = self._studio_objects()
         transport = self._params_by_title(objects.get("Transport"))

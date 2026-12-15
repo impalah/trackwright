@@ -61,7 +61,7 @@ Los errores llegan como error de herramienta, con el formato `CÓDIGO: mensaje |
 | Código | Causa |
 |---|---|
 | `BRIDGE_UNAVAILABLE` | El puente no está en marcha (`trackwright bridge`). |
-| `BUSY` | Otra escritura seguía en curso y esta **no se envió**. Se puede repetir. |
+| `BUSY` | Otra escritura, u otra operación de una herramienta sobre Cubase (también desde otro servidor MCP en el mismo puente), seguía en curso pasados 10 s, y esta **no se envió**. Se puede repetir. Las herramientas se ejecutan de una en una para que ninguna cambie la selección, el cursor o los localizadores en mitad de los pasos de otra; las lecturas no esperan. |
 | `INTERNAL_ERROR` | Error inesperado en el puente. En escrituras, el resultado es desconocido (`outcome: unknown`). |
 | `STALE_SESSION` | Cubase recargó el script durante la operación; se detuvo antes de seguir escribiendo. |
 | `TIMEOUT` | Cubase no respondió a tiempo. En escrituras: resultado desconocido. |

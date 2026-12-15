@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Concatenate, Protocol, TypeVar
 
+from trackwright.core.locking import OperationLock
 from trackwright.core.models import ParameterInfo, TrackInfo, Value
 from trackwright.core.policy import WritePolicy
 from trackwright.core.refs import ObjectRef, TrackSelector
@@ -89,11 +90,34 @@ def operation[S: "ServiceBase", **P, R](fn: Callable[Concatenate[S, P], R]) -> C
     calls; if Cubase reloads the script in between, the bridge renegotiates transparently and a
     later write could carry an id that now names another object. Pinning makes the tool stop with
     ``STALE_SESSION`` before any further write.
+
+
+    TW-1703 (I-03): it also holds the operation lock, so no other tool changes the selection, cursor or
+    locators in the middle of its steps; ``BUSY`` (nothing sent) when another operation runs too long.
     """
 
     def wrapper(self: S, /, *args: P.args, **kwargs: P.kwargs) -> R:
-        with self.pinned_session():
+        with self.operations.hold(fn.__name__), self.pinned_session():
             return fn(self, *args, **kwargs)
+
+    functools.update_wrapper(wrapper, fn)
+    return wrapper
+
+
+def read_operation[S: "ServiceBase", **P, R](fn: Callable[Concatenate[S, P], R]) -> Callable[Concatenate[S, P], R]:
+    """Mark a read-only tool method: the session is pinned, but other operations are not waited for.
+
+    A read must not change Cubase's state: any write it attempts fails with ``INTERNAL_ERROR`` (TW-1703).
+    """
+
+    def wrapper(self: S, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        outer = getattr(self._local, "reading", False)
+        self._local.reading = not self.operations.held
+        try:
+            with self.pinned_session():
+                return fn(self, *args, **kwargs)
+        finally:
+            self._local.reading = outer
 
     functools.update_wrapper(wrapper, fn)
     return wrapper
@@ -113,8 +137,10 @@ class ServiceBase:
         exports: ExportFinder | None = None,
         shows_dir: Path | None = None,
         library_folders: list[Path] | None = None,
+        operations: OperationLock | None = None,
     ) -> None:
         self.host = host
+        self.operations = operations if operations is not None else OperationLock()  # TW-1703
         self._shows_dir = shows_dir  # TW-1607: None = shows/ next to the configuration file
         self._library_folders = list(library_folders or [])  # TW-1620: [library] folders
         self.launcher = launcher
@@ -127,6 +153,7 @@ class ServiceBase:
         # TW-1605: solo changes made by an export's start phase, undone by its confirm or cancel phase
         self._export_solo: dict[float, list[SoloChange]] = {}
         self._speech_memo: dict[tuple[str, int, int], SpeechActivity] = {}  # TW-1615: the voice's regions, one version
+        self._speech_lock = threading.Lock()  # TW-1703 (D-19): tools run in several threads
 
     # ------------------------------------------------------------------ host access
     @contextmanager
@@ -142,6 +169,8 @@ class ServiceBase:
             self._local.session = _INACTIVE
 
     def call(self, op: str, params: JsonObject | None = None) -> JsonObject:
+        if op in WRITE_OPS and getattr(self._local, "reading", False):
+            raise TrackwrightError(f"a read-only tool tried to write ({op})", code="INTERNAL_ERROR", details={"op": op})
         pinned = getattr(self._local, "session", _INACTIVE)
         if op in WRITE_OPS and pinned not in (_INACTIVE, None) and self.host.session_id != pinned:
             raise self._session_changed(op)

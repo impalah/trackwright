@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import math
 import secrets
+import threading
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -74,6 +75,7 @@ class FakeCore:
         self.auto_lag: list[str] = []
         # TW-1702 (F-02): Cubase applies a selection, a cursor move or a locator a moment later; lag() delays the
         # next changes of a kind by a number of requests (math.inf: they never land)
+        self._call_lock = threading.RLock()
         self.lags: dict[str, list[float]] = {}
         self._landing: list[tuple[list[float], Callable[[], None]]] = []
         self.automation: dict[tuple[int, str], list[tuple[float, float]]] = {}
@@ -298,6 +300,10 @@ class FakeCore:
                 apply()
 
     def call(self, op: str, params: JsonObject | None = None, *, session: str | None = None) -> JsonObject:
+        with self._call_lock:  # TW-1703 (F-06): serve --simulate runs tools in several threads
+            return self._call(op, params, session)
+
+    def _call(self, op: str, params: JsonObject | None, session: str | None) -> JsonObject:
         p = dict(params or {})
         self.calls.append((op, p))
         self._tick()

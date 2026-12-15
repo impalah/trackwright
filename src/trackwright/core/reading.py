@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from trackwright.core.base import MIXER, ServiceBase, operation
+from trackwright.core.base import MIXER, ServiceBase, read_operation
 from trackwright.core.models import (
     ChangeEvent,
     ChangesOut,
@@ -31,7 +31,7 @@ MAX_EVENT_LOOKUPS = 20
 
 
 class ReadingMixin(ServiceBase):
-    @operation
+    @read_operation
     def status(self) -> StatusOut:
         hello = self.call("hello")
         caps = self.call("capabilities")
@@ -59,13 +59,13 @@ class ReadingMixin(ServiceBase):
             workspace_enabled=self.policy.workspace,
         )
 
-    @operation
+    @read_operation
     def list_tracks(self, offset: int = 0, limit: int = 32) -> TrackListOut:
         channels = self.channels()
         page = channels[offset : offset + limit]
         return TrackListOut(total=len(channels), tracks=[self.track_info(c) for c in page])
 
-    @operation
+    @read_operation
     def get_selected_channel(self) -> SelectedChannelOut:
         base = self.call("da.base")
         if int(base.get("base", -1)) < 0:
@@ -77,7 +77,7 @@ class ReadingMixin(ServiceBase):
         ]
         return SelectedChannelOut(track=self.track_info(track), sections=sections)
 
-    @operation
+    @read_operation
     def list_inserts(self, track: str) -> InsertsOut:
         item = self.resolve_track(TrackSelector.parse(track))
         slots: list[SlotInfo] = []
@@ -93,7 +93,7 @@ class ReadingMixin(ServiceBase):
             slots.append(SlotInfo(index=index, empty=plugin is None, ref=self.ref_for(slot), plugin=plugin))
         return InsertsOut(track=self.track_info(item), slots=slots)
 
-    @operation
+    @read_operation
     def list_available_plugins(
         self, track: str, slot: int = 1, filter_text: str | None = None, offset: int = 0, limit: int = 20
     ) -> PluginCatalogOut:
@@ -131,7 +131,7 @@ class ReadingMixin(ServiceBase):
             items=items,
         )
 
-    @operation
+    @read_operation
     def list_parameters(
         self, track: str, target: str, offset: int = 0, limit: int = 25, filter_text: str | None = None
     ) -> ParametersOut:
@@ -168,7 +168,7 @@ class ReadingMixin(ServiceBase):
             truncated=next_offset < total,
         )
 
-    @operation
+    @read_operation
     def get_parameter(self, track: str, target: str, tag: int) -> ParameterOut:
         obj = self.resolve_target(self.resolve_track(TrackSelector.parse(track)), target)
         raw = self.read_parameter(int(obj["id"]), tag)
@@ -179,7 +179,7 @@ class ReadingMixin(ServiceBase):
             parameter=self.parameter_info(raw),
         )
 
-    @operation
+    @read_operation
     def get_transport(self) -> TransportOut:
         data = self.call("transport.get")
         primary: JsonObject = data.get("primary") or {}
@@ -199,7 +199,7 @@ class ReadingMixin(ServiceBase):
             tempo_bpm=data.get("tempoBPM"),
         )
 
-    @operation
+    @read_operation
     def poll_changes(self) -> ChangesOut:
         data = self.call("events")
         events: list[ChangeEvent] = []

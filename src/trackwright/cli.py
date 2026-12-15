@@ -134,8 +134,15 @@ def make_service(settings: Settings, *, simulate: bool) -> Any:
         ensure_bridge=bridge_launcher.ensure if settings.bridge.autostart else None,
         script_wait=settings.bridge.autostart_timeout,
     )
+    from trackwright.core.locking import OperationLock  # noqa: PLC0415
+
     return CubaseService(
-        host, policy, launcher=CubaseLauncher(settings.cubase), library_folders=settings.library.folders
+        host,
+        policy,
+        launcher=CubaseLauncher(settings.cubase),
+        library_folders=settings.library.folders,
+        # TW-1703: several MCP servers on one bridge run one operation at a time
+        operations=OperationLock(settings.bridge.socket_dir / "operations.lock"),
     )
 
 

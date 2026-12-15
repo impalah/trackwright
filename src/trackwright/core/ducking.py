@@ -88,14 +88,16 @@ class DuckingMixin(ProfilesMixin):
             raise NotFoundError(f"not a file: {voice}", code="NOT_FOUND")
         stat = voice.stat()
         key = (str(voice), stat.st_size, stat.st_mtime_ns)
-        speech = self._speech_memo.get(key)
+        with self._speech_lock:
+            speech = self._speech_memo.get(key)
         if speech is None:
             with decoded(voice) as readable:
                 self.policy.check_analysis(probe(readable).seconds)
                 speech = detect_speech(readable, SpeechCriteria())
-            if len(self._speech_memo) >= SPEECH_MEMO:  # TW-1622: several voices at once; the oldest goes
-                self._speech_memo.pop(next(iter(self._speech_memo)))
-            self._speech_memo[key] = speech
+            with self._speech_lock:  # TW-1703 (D-19): tools run in several threads
+                if len(self._speech_memo) >= SPEECH_MEMO:  # TW-1622: several voices at once; the oldest goes
+                    self._speech_memo.pop(next(iter(self._speech_memo)))
+                self._speech_memo[key] = speech
         return speech
 
     def _audible_moments(

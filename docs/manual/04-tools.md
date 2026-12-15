@@ -61,7 +61,7 @@ Errors arrive as tool errors, in the format `CODE: message | details: {...}`. Th
 | Code | Cause |
 |---|---|
 | `BRIDGE_UNAVAILABLE` | The bridge is not running (`trackwright bridge`). |
-| `BUSY` | Another write was still in progress and this one **was not sent**. It can be retried. |
+| `BUSY` | Another write, or another tool's operation on Cubase (also from another MCP server on the same bridge), was still in progress after 10 s, and this one **was not sent**. It can be retried. Tools run one at a time so that no tool changes the selection, cursor or locators in the middle of another's steps; reads do not wait. |
 | `INTERNAL_ERROR` | Unexpected error in the bridge. For writes, the outcome is unknown (`outcome: unknown`). |
 | `STALE_SESSION` | Cubase reloaded the script during the operation; it stopped before writing further. |
 | `TIMEOUT` | Cubase did not respond in time. For writes: outcome unknown. |

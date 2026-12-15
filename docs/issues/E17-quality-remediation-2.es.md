@@ -55,7 +55,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1703 Una operación cada vez
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15): `core/locking.py` (`OperationLock`: un bloqueo reentrante de proceso más `flock` sobre `operations.lock` en la carpeta del socket, para que varios servidores MCP sobre un mismo puente también se turnen; `BUSY` con `outcome: not_executed` pasados 10 s, antes de enviar nada). `@operation` lo toma; las lecturas puras (`status`, los listados, lecturas de parámetros, transporte, cambios, proyecto) usan el nuevo `@read_operation`, que no espera y rechaza cualquier escritura con `INTERNAL_ERROR`. `FakeCubase.call` y la memoria de voz son seguros entre hilos. Tests en `tests/unit/test_operation_lock_tw1703.py`; la sonda p07 de la revisión falla 3 de 3 veces si se quita el bloqueo
 - **Prioridad:** 1
 - **Hallazgos:** I-03, F-06, D-19.
 - **Alcance:**

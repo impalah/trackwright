@@ -55,7 +55,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1703 One operation at a time
 
-- **Status:** pending
+- **Status:** done (2026-12-15): `core/locking.py` (`OperationLock`: a re-entrant process lock plus `flock` on `operations.lock` in the socket folder, so several MCP servers on one bridge also take turns; `BUSY` with `outcome: not_executed` after 10 s, before anything is sent). `@operation` holds it; the pure reads (`status`, the listings, parameter reads, transport, changes, project) use the new `@read_operation`, which does not wait and refuses any write with `INTERNAL_ERROR`. `FakeCubase.call` and the speech memo are thread-safe. Tests in `tests/unit/test_operation_lock_tw1703.py`; the review's probe p07 fails 3 of 3 times with the lock removed
 - **Priority:** 1
 - **Findings:** I-03, F-06, D-19.
 - **Scope:**
