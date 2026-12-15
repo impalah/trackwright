@@ -127,7 +127,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1708 Renders: nunca sobrescritos, nunca huérfanos
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15). `renders.publish()` da su nombre a un archivo temporal terminado con un enlace duro, y toma el siguiente nombre `-N` si está ocupado (el resultado informa del nombre usado); una procedencia se crea en exclusiva; un fallo tras el WAV lo borra. Los temporales quedan en la carpeta de destino (probado con un espía sobre `mkstemp`). `problems()` devuelve `Problem(code, message)` (`RENDER_MISSING`, `NAME_MISMATCH`, `RENDER_CHANGED`, `SOURCE_GONE`, `SOURCE_CHANGED`) y la guarda de la importación rechaza por código (`details.codes`). Tests en `tests/unit/test_render_files_tw1708.py`; cada corrección se comprobó revirtiéndola (los tests fallan)
 - **Prioridad:** 2
 - **Hallazgos:** D-06, D-18, T-02, T-16.
 - **Alcance:**

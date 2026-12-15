@@ -127,7 +127,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1708 Renders: never overwritten, never orphaned
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `renders.publish()` gives a finished temporary file its name with a hard link, taking the next `-N` name when it is taken (the result reports the name used); a provenance is created exclusively; a failure after the WAV removes it. Temporary files stay in the destination folder (tested with a spy on `mkstemp`). `problems()` returns `Problem(code, message)` (`RENDER_MISSING`, `NAME_MISMATCH`, `RENDER_CHANGED`, `SOURCE_GONE`, `SOURCE_CHANGED`) and the import guard refuses by code (`details.codes`). Tests in `tests/unit/test_render_files_tw1708.py`; each fix was checked by reverting it (the tests fail)
 - **Priority:** 2
 - **Findings:** D-06, D-18, T-02, T-16.
 - **Scope:**

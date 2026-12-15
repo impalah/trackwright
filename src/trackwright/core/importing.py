@@ -21,7 +21,15 @@ from trackwright.core.timefmt import SECONDS_TOLERANCE, format_seconds
 from trackwright.errors import NotFoundError, PreconditionFailedError, RequestTimeoutError, TrackwrightError
 from trackwright.exports import AUDIO_SUFFIXES
 from trackwright.jsontypes import JsonObject
-from trackwright.renders import Provenance, is_render, load_provenance, problems, provenance_path, record_import
+from trackwright.renders import (
+    UNUSABLE,
+    Provenance,
+    is_render,
+    load_provenance,
+    problems,
+    provenance_path,
+    record_import,
+)
 from trackwright.workspace import Workspace
 
 EDGE_TOLERANCE = 0.01
@@ -200,14 +208,14 @@ class ImportMixin(ExportMixin):
                 details={"track": provenance.track},
             )
         found = problems(path, provenance)
-        changed = [p for p in found if "after it was rendered" in p or "names" in p]
+        changed = [p for p in found if p.code in UNUSABLE]  # TW-1708: by code, never by the words
         if changed:
             raise PreconditionFailedError(
                 f"{path.name} does not match its provenance: render it again",
                 code="BAD_RENDER",
-                details={"problems": changed},
+                details={"problems": [p.message for p in changed], "codes": [p.code for p in changed]},
             )
-        notes.extend(found)
+        notes.extend(p.message for p in found)
 
     def _own_render(self, path: Path, provenance: Provenance, item: JsonObject, out: ImportOut) -> None:
         """Record the render's track as the skill's in state.json (needs [workspace] enabled)."""

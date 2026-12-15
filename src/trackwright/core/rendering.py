@@ -166,7 +166,7 @@ def item_out(render: Path, provenance: Provenance, *, check: bool = True) -> Ren
         peak_dbfs=provenance.peak_dbfs,
         replaces=provenance.track,
         source=provenance.source.path,
-        problems=problems(render, provenance) if check else [],
+        problems=[p.message for p in problems(render, provenance)] if check else [],
     )
 
 
@@ -251,9 +251,31 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
                 path=str(source), sha256=sha256(source), size=source.stat().st_size,
                 seconds=round(info_in.seconds, 6), rate=info_in.rate, channels=info_in.channels,
             )  # fmt: skip
-            peak = self._write_render(
+            peak, target = self._write_render(
                 readable, target, effect, bed_plan, out_rate=out_rate, clip=clip_spec, gain_db=gain_db
             )
+        try:
+            self._describe_render(out, target, peak, position, replaced, skill=skill, run_id=run_id, process=process,
+                                  parameters=parameters, source_info=source_info)  # fmt: skip
+        except BaseException:  # TW-1708: a render without its provenance is never left behind
+            target.unlink(missing_ok=True)
+            raise
+        return out
+
+    def _describe_render(
+        self,
+        out: RenderOut,
+        target: Path,
+        peak: float,
+        position: float,
+        replaced: JsonObject | None,
+        *,
+        skill: str,
+        run_id: str,
+        process: str,
+        parameters: JsonObject,
+        source_info: SourceInfo,
+    ) -> None:
         written = probe(target)
         provenance = Provenance(
             file=target.name,
@@ -277,7 +299,6 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         out.status = "done"
         out.render = item_out(target, provenance, check=False)
         self._after_render(out, target, peak, position, replaced)
-        return out
 
     @staticmethod
     def _after_render(out: RenderOut, target: Path, peak: float, position: float, replaced: JsonObject | None) -> None:
@@ -360,11 +381,11 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         out_rate: int | None = None,
         clip: ClipSpec | None = None,
         gain_db: float = 0.0,
-    ) -> float:
-        """Write the render; return its sample peak (linear)."""
+    ) -> tuple[float, Path]:
+        """Write the render; return its sample peak (linear) and the name it got."""
         if bed is None and clip is None:
-            _, peak = render_file(readable, target, effect)
-            return peak
+            _, peak, written = render_file(readable, target, effect)
+            return peak, written
         data, rate = sf.read(str(readable), dtype="float64", always_2d=True)  # a bed or a clip is minutes
         if bed is not None:
             rendered = render_bed(data, rate, bed)
@@ -376,8 +397,8 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
             common = math.gcd(out_rate, rate)
             rendered = signal.resample_poly(rendered, out_rate // common, rate // common, axis=0)
             rate = out_rate
-        write_audio(target, rendered, rate)
-        return float(np.abs(rendered).max(initial=0.0))
+        written = write_audio(target, rendered, rate)
+        return float(np.abs(rendered).max(initial=0.0)), written
 
     def _render_effect(
         self,
@@ -449,7 +470,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
                                           code="NO_WORKSPACE", details={"path": str(folder)})  # fmt: skip
         placed = [(path, src.start, src.gain_db) for path, src in zip(paths, parsed, strict=True)]
         mix, rate = mix_range(placed, first, last)
-        write_audio(target, mix, rate)
+        out.file = str(write_audio(target, mix, rate))
         out.levels_db = [range_level_db(path, origin, first, last) for path, origin, _ in placed]
         for label, level in zip(names, out.levels_db, strict=True):
             if level is None or level < SILENT_DBFS:

@@ -92,7 +92,8 @@ def test_names_are_safe_and_never_reused(tmp_path: Path) -> None:
 
 def test_gain_is_exact_and_float(export: Path, tmp_path: Path) -> None:
     target = tmp_path / "half.wav"
-    info, peak = render_file(export, target, gain(-20 * np.log10(2)))
+    info, peak, written = render_file(export, target, gain(-20 * np.log10(2)))
+    assert written == target
     data, rate = sf.read(target, dtype="float64", always_2d=True)
     source, _ = sf.read(export, dtype="float64", always_2d=True)
     assert (rate, data.shape, sf.info(str(target)).subtype) == (RATE, source.shape, "FLOAT")
@@ -173,13 +174,17 @@ def test_problems_are_found(fake: FakeCubase, project: Path, export: Path) -> No
     provenance = load_provenance(render)
     data, _ = sf.read(export, always_2d=True)
     sf.write(export, data * 0.5, RATE, subtype="FLOAT")
-    assert problems(render, provenance) == ["the source voice.wav changed after the render was made"]
+
+    def found() -> list[tuple[str, str]]:
+        return [(p.code, str(p)) for p in problems(render, provenance)]
+
+    assert found() == [("SOURCE_CHANGED", "the source voice.wav changed after the render was made")]
     export.unlink()
-    assert problems(render, provenance) == ["the source voice.wav is gone (the render itself is still usable)"]
+    assert found() == [("SOURCE_GONE", "the source voice.wav is gone (the render itself is still usable)")]
     render.write_bytes(render.read_bytes()[:-4] + b"\0\0\0\1")
-    assert "voice-gain.wav changed after it was rendered" in problems(render, provenance)
+    assert ("RENDER_CHANGED", "voice-gain.wav changed after it was rendered") in found()
     render.unlink()
-    assert problems(render, provenance) == ["the render voice-gain.wav is missing"]
+    assert found() == [("RENDER_MISSING", "the render voice-gain.wav is missing")]
     assert not is_render(render)
 
 

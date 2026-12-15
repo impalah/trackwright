@@ -20,6 +20,7 @@ import os
 import re
 import tempfile
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -139,13 +140,35 @@ def _blocks(path: Path, rate: int) -> Iterator[Block]:
         ) from exc
 
 
-def render_file(source: Path, target: Path, process: Process) -> tuple[AudioInfo, float]:
+def publish(tmp: Path, target: Path) -> Path:
+    """Give the complete temporary file ``tmp`` its name without ever replacing a file (TW-1708, D-06): a hard
+    link fails when the name is taken, and then the next free ``-N`` name is used. Returns the name it got."""
+    candidate = target
+    for _ in range(1000):
+        try:
+            os.link(tmp, candidate)
+        except FileExistsError:
+            candidate = target.parent / next_name(target.parent, target.stem)
+            continue
+        tmp.unlink(missing_ok=True)
+        return candidate
+    raise PreconditionFailedError(f"no free name for {target.name}", code="BAD_WORKSPACE")
+
+
+def _temporary(target: Path, suffix: str = SUFFIX) -> tuple[int, Path]:
+    """A temporary file in the target's own folder (the same file system, so the link is cheap and atomic)."""
+    fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=suffix, dir=target.parent)
+    return fd, Path(tmp)
+
+
+def render_file(source: Path, target: Path, process: Process) -> tuple[AudioInfo, float, Path]:
     """Apply ``process`` block by block from ``source`` to a new 32-bit float WAV at ``target``.
 
-    Returns the source's header and the render's sample peak (linear). ``target`` appears only when complete.
+    Returns the source's header, the render's sample peak (linear) and the name it got (``target``, or the next
+    free one if ``target`` appeared meanwhile). The file appears only when complete.
     """
     info = probe(source)
-    fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=SUFFIX, dir=target.parent)
+    fd, tmp = _temporary(target)
     peak = 0.0
     try:
         with (
@@ -158,11 +181,11 @@ def render_file(source: Path, target: Path, process: Process) -> tuple[AudioInfo
                 processed = process(block)
                 peak = max(peak, float(np.abs(processed).max(initial=0.0)))
                 out.write(processed.astype(np.float32))
-        Path(tmp).replace(target)
+        published = publish(tmp, target)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
         raise
-    return info, peak
+    return info, peak, published
 
 
 def mix_range(sources: list[tuple[Path, float, float]], start: float, end: float) -> tuple[Block, int]:
@@ -210,28 +233,34 @@ def range_level_db(path: Path, origin: float, start: float, end: float) -> float
     return round(20 * np.log10(rms), 1) if rms > 0 else None
 
 
-def write_audio(target: Path, data: Block, rate: int) -> None:
-    """``data`` as a 32-bit float WAV at ``target``, which appears only when complete."""
-    fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=SUFFIX, dir=target.parent)
+def write_audio(target: Path, data: Block, rate: int) -> Path:
+    """``data`` as a 32-bit float WAV at ``target`` (or the next free name), which appears only when complete."""
+    fd, tmp = _temporary(target)
     try:
         with os.fdopen(fd, "wb") as handle:
             sf.write(handle, data.astype(np.float32), rate, format="WAV", subtype="FLOAT")
-        Path(tmp).replace(target)
+        return publish(tmp, target)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
         raise
 
 
 def write_provenance(render: Path, provenance: Provenance) -> Path:
+    """The render's provenance, created exclusively: a provenance already there is never replaced (TW-1708)."""
     path = provenance_path(render)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    fd, tmp = _temporary(path, PROVENANCE_SUFFIX)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(provenance.model_dump_json(indent=2) + "\n")
-        Path(tmp).replace(path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+        os.link(tmp, path)
+    except FileExistsError as exc:
+        raise PreconditionFailedError(
+            f"{path.name} already exists: Trackwright never replaces a provenance",
+            code="BAD_WORKSPACE",
+            details={"path": str(path)},
+        ) from exc
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
@@ -257,20 +286,35 @@ def load_provenance(render: Path) -> Provenance:
         ) from exc
 
 
-def problems(render: Path, provenance: Provenance) -> list[str]:
+@dataclass(frozen=True)
+class Problem:
+    """What no longer matches a provenance (TW-1708, T-16: callers decide by ``code``, never by the words)."""
+
+    code: str
+    message: str
+
+    def __str__(self) -> str:
+        return self.message
+
+
+UNUSABLE = frozenset({"RENDER_MISSING", "NAME_MISMATCH", "RENDER_CHANGED"})
+"""Problems that make a render unusable; the others (its source gone or changed) are notes."""
+
+
+def problems(render: Path, provenance: Provenance) -> list[Problem]:
     """What no longer matches the provenance: the render changed, the source changed or is gone."""
     found = []
     if not render.is_file():
-        return [f"the render {render.name} is missing"]
+        return [Problem("RENDER_MISSING", f"the render {render.name} is missing")]
     if provenance.file != render.name:
-        found.append(f"the provenance names {provenance.file}, not {render.name}")
+        found.append(Problem("NAME_MISMATCH", f"the provenance names {provenance.file}, not {render.name}"))
     if sha256(render) != provenance.sha256:
-        found.append(f"{render.name} changed after it was rendered")
+        found.append(Problem("RENDER_CHANGED", f"{render.name} changed after it was rendered"))
     source = Path(provenance.source.path)
     if not source.is_file():
-        found.append(f"the source {source.name} is gone (the render itself is still usable)")
+        found.append(Problem("SOURCE_GONE", f"the source {source.name} is gone (the render itself is still usable)"))
     elif source.stat().st_size != provenance.source.size or sha256(source) != provenance.source.sha256:
-        found.append(f"the source {source.name} changed after the render was made")
+        found.append(Problem("SOURCE_CHANGED", f"the source {source.name} changed after the render was made"))
     return found
 
 
