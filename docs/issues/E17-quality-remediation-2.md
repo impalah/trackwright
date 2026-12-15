@@ -163,7 +163,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1711 Final QC tells only what it checked
 
-- **Status:** pending
+- **Status:** done (2026-12-15). `verdict: "no_checks"` and `checked`; decision on the report: `cubase_final_qc` keeps no dry run (it never changes the project and a report never replaces one, TW-1707) but is no longer annotated read-only (`REPORT` annotations); the analysis tools' descriptions say they store results in the workspace cache. Delivery profiles gain `channel_bitrates_kbps` (Apple: mono 64–128, stereo 128–256, covered by Apple's page) and refuse a minimum above a maximum; the codec comes from the file's content when soundfile reads it, with an `extension` check that fails on a mismatch; `expected` states the ±2 % tolerance. The missing `delivery_plan` refusals (no output channel, fader at −∞) are tested. Tests in `tests/unit/test_final_qc_tw1711.py`
 - **Priority:** 2
 - **Findings:** D-05, D-12, D-13, T-05.
 - **Scope:**

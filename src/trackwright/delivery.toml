@@ -13,13 +13,14 @@ channels = ["mono", "stereo"]
 sample_rates = [44100, 48000]
 min_bitrate_kbps = 64
 max_bitrate_kbps = 256
+channel_bitrates_kbps = { mono = [64, 128], stereo = [128, 256] }
 requirement = "MP3 or AAC is required for RSS feeds; the loudness, true peak, AAC in MP4 and the bit rates are Apple's recommendations"
 notes = "Bit rates at 44.1/48 kHz: mono 64-128 kbps, stereo 128-256 kbps (22.05/24 kHz rows left out). Subscriber audio sent through Apple Podcasts Connect has other rules (WAV, FLAC or MP3; WAV and FLAC in two channels)."
 
 [[profiles.apple.sources]]
 url = "https://podcasters.apple.com/support/893-audio-requirements"
 retrieved = 2026-11-15
-covers = ["loudness_lufs", "loudness_tolerance_lu", "true_peak_dbtp", "normalizes", "normalization_lufs", "codecs", "channels", "sample_rates", "min_bitrate_kbps", "max_bitrate_kbps"]
+covers = ["loudness_lufs", "loudness_tolerance_lu", "true_peak_dbtp", "normalizes", "normalization_lufs", "codecs", "channels", "sample_rates", "min_bitrate_kbps", "max_bitrate_kbps", "channel_bitrates_kbps"]
 quote = "the overall loudness remains around -16 dB LKFS, with a +/- 1 dB tolerance, and the true-peak value doesn't exceed -1 dB FS"
 
 [profiles.spotify]

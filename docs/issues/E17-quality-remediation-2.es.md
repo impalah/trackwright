@@ -163,7 +163,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1711 El QC final solo dice lo que comprobó
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15). `verdict: "no_checks"` y `checked`; decisión sobre el informe: `cubase_final_qc` sigue sin dry run (nunca cambia el proyecto y un informe nunca sustituye a otro, TW-1707) pero deja de estar anotada como de solo lectura (anotaciones `REPORT`); las descripciones de las herramientas de análisis dicen que guardan resultados en la caché del workspace. Los perfiles de entrega ganan `channel_bitrates_kbps` (Apple: mono 64–128, estéreo 128–256, cubierto por la página de Apple) y rechazan un mínimo por encima de un máximo; el códec sale del contenido del archivo cuando soundfile lo lee, con una comprobación `extension` que falla si no coincide; `expected` indica la tolerancia de ±2 %. Se prueban las negativas de `delivery_plan` que faltaban (sin canal de salida, fader a −∞). Tests en `tests/unit/test_final_qc_tw1711.py`
 - **Prioridad:** 2
 - **Hallazgos:** D-05, D-12, D-13, T-05.
 - **Alcance:**

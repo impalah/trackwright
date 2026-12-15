@@ -50,7 +50,7 @@ Explain the result in three groups, in plain words:
 - **Warnings:** what is worth a listen and why (a 12 s pause at 23:40, a section 8 LU quieter from 31:10, silence at the start).
 - **To check by hand:** the manual items, plus anything found in step 1.
 
-Then the verdict: ready for each target, or what fails. A failed loudness or true peak is fixed with `podcast-delivery`; a failed format is chosen again in the export dialog.
+Then the verdict: ready for each target, or what fails. A `no_checks` verdict is not a pass: say nothing was checked and ask for the targets (or the approved duration). A failed loudness or true peak is fixed with `podcast-delivery`; a failed format is chosen again in the export dialog.
 
 ### 4. Preview
 

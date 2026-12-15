@@ -54,6 +54,7 @@ SPEC_FIELDS = (
     "bitrate_kbps",
     "min_bitrate_kbps",
     "max_bitrate_kbps",
+    "channel_bitrates_kbps",
     "max_file_mb",
 )
 
@@ -87,6 +88,10 @@ class DeliveryProfile(_Model):
     bitrate_kbps: int | None = Field(default=None, gt=0, description="recommended")
     min_bitrate_kbps: int | None = Field(default=None, gt=0)
     max_bitrate_kbps: int | None = Field(default=None, gt=0)
+    channel_bitrates_kbps: dict[Literal["mono", "stereo"], tuple[int, int]] = Field(
+        default_factory=dict,
+        description="TW-1711: [minimum, maximum] kbps by channel layout; wins over min/max_bitrate_kbps for it",
+    )
     max_file_mb: float | None = Field(default=None, gt=0)
     requirement: str = Field(default="", description="what is required and what only recommended")
     notes: str = ""
@@ -95,10 +100,15 @@ class DeliveryProfile(_Model):
     @model_validator(mode="after")
     def _every_value_has_a_source(self) -> DeliveryProfile:
         covered = {name for source in self.sources for name in source.covers}
-        stated = {name for name in SPEC_FIELDS if getattr(self, name) not in (None, [])}
+        stated = {name for name in SPEC_FIELDS if getattr(self, name) not in (None, [], {})}
         missing = sorted(stated - covered)
         if missing:
             raise ValueError(f"values without a source: {missing}")
+        ranges = [(self.min_bitrate_kbps, self.max_bitrate_kbps), *self.channel_bitrates_kbps.values()]
+        if any(low is not None and high is not None and low > high for low, high in ranges):
+            raise ValueError("a minimum bit rate is above its maximum")
+        if any(low <= 0 for low, _ in self.channel_bitrates_kbps.values()):
+            raise ValueError("bit rates must be positive")
         return self
 
 

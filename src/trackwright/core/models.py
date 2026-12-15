@@ -478,6 +478,9 @@ class DeliveryProfileOut(_Out):
     bitrate_kbps: int | None
     min_bitrate_kbps: int | None
     max_bitrate_kbps: int | None
+    channel_bitrates_kbps: dict[str, list[int]] = Field(
+        default_factory=dict, description="[minimum, maximum] kbps by channel layout (mono, stereo)"
+    )
     max_file_mb: float | None
     requirement: str
     notes: str
@@ -567,7 +570,9 @@ class QcOut(_Out):
     file: str
     format: str
     subtype: str
-    codec: str | None = Field(description="from the extension: wav, mp3, aac (.m4a), flac…")
+    codec: str | None = Field(
+        description="wav, mp3, aac, flac…: from the file's content when it can be read, else from the extension"
+    )
     sample_rate: int
     channels: int
     seconds: float
@@ -577,7 +582,10 @@ class QcOut(_Out):
     true_peak_dbtp: float | None
     sample_peak_dbfs: float | None
     targets: list[str] = Field(description="the delivery profiles checked against")
-    verdict: Literal["pass", "fail"] = Field(description="fail when any objective check failed")
+    verdict: Literal["pass", "fail", "no_checks"] = Field(
+        description="fail when any objective check failed; no_checks when none passed or failed (no targets)"
+    )
+    checked: int = Field(default=0, description="objective checks that passed or failed")
     failed: int
     warnings: int
     items: list[QcItemOut]

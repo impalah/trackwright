@@ -19,6 +19,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from trackwright.analysis import (
     Levels,
@@ -31,7 +32,7 @@ from trackwright.analysis import (
     probe,
 )
 from trackwright.analysis.delivery import plan_delivery
-from trackwright.analysis.qc import PCM, bitrate_kbps, codec_of, level_changes, loudest_moment
+from trackwright.analysis.qc import PCM, bitrate_kbps, codec_of, content_codec, level_changes, loudest_moment
 from trackwright.core.analyzing import AnalyzingMixin, audio_source
 from trackwright.core.models import DeliveryPlanOut, DeliveryProfileOut, QcItemOut, QcMomentOut, QcOut
 from trackwright.core.profiling import ProfilesMixin
@@ -83,6 +84,9 @@ class _Clock:
         return QcMomentOut(at=self.text(seconds), at_seconds=round(self.origin + seconds, 3), why=why)
 
 
+BITRATE_TOLERANCE = 0.02
+
+
 @dataclass(frozen=True, slots=True)
 class _Measured:
     """What one reading of the file gave."""
@@ -131,20 +135,27 @@ class _Target:
             megabytes = round(m.size / 1e6, 1)
             self.check("file_size", "file size", ok=megabytes <= p.max_file_mb, measured=f"{megabytes:g} MB",
                        expected=f"<= {p.max_file_mb:g} MB", field="max_file_mb")  # fmt: skip
-        self.bitrate_checks(m.kbps)
+        self.bitrate_checks(m.kbps, layout)
 
-    def bitrate_checks(self, kbps: float | None) -> None:
+    def bitrate_checks(self, kbps: float | None, layout: str | None = None) -> None:
+        """Against the range for the file's channel layout when the platform gives one (TW-1711, D-13: Apple asks
+        mono 64-128 and stereo 128-256 kbps), else against the overall range. Average bit rates of VBR files
+        wander, hence a 2 % tolerance, stated in ``expected``."""
         p = self.profile
         if kbps is None:
             return
-        if p.min_bitrate_kbps is not None:
-            self.check("min_bitrate", "bit rate (minimum)", ok=kbps >= p.min_bitrate_kbps * 0.98,
-                       measured=f"{kbps:g} kbps", expected=f">= {p.min_bitrate_kbps} kbps",
-                       field="min_bitrate_kbps")  # fmt: skip
-        if p.max_bitrate_kbps is not None:
-            self.check("max_bitrate", "bit rate (maximum)", ok=kbps <= p.max_bitrate_kbps * 1.02,
-                       measured=f"{kbps:g} kbps", expected=f"<= {p.max_bitrate_kbps} kbps",
-                       field="max_bitrate_kbps")  # fmt: skip
+        by_layout = p.channel_bitrates_kbps.get(layout or "")
+        low, high = (by_layout[0], by_layout[1]) if by_layout else (p.min_bitrate_kbps, p.max_bitrate_kbps)
+        field = "channel_bitrates_kbps" if by_layout else None
+        which = f" for {layout}" if by_layout else ""
+        if low is not None:
+            self.check("min_bitrate", f"bit rate (minimum{which})", ok=kbps >= low * (1 - BITRATE_TOLERANCE),
+                       measured=f"{kbps:g} kbps", expected=f">= {low} kbps{which} (-2 %)",
+                       field=field or "min_bitrate_kbps")  # fmt: skip
+        if high is not None:
+            self.check("max_bitrate", f"bit rate (maximum{which})", ok=kbps <= high * (1 + BITRATE_TOLERANCE),
+                       measured=f"{kbps:g} kbps", expected=f"<= {high} kbps{which} (+2 %)",
+                       field=field or "max_bitrate_kbps")  # fmt: skip
         if p.bitrate_kbps is not None and kbps < p.bitrate_kbps * 0.98:
             self.items.append(
                 QcItemOut(id="bitrate", kind="warning", status="warn", title="bit rate under the recommended",
@@ -250,13 +261,14 @@ class QualityMixin(ProfilesMixin, AnalyzingMixin, ReadingMixin):
             levels = measure(readable)
         cache, folder = self._analysis_cache(path)
         source = audio_source(cache.identify(path), origin, info.seconds, folder)
-        codec = codec_of(path)
+        named, content = codec_of(path), content_codec(path)
+        codec = content or named  # TW-1711: what the file is, not what its name says
         size = path.stat().st_size
         measured = _Measured(codec=codec, channels=info.channels, rate=info.rate,
                              kbps=bitrate_kbps(size, info.seconds, codec), size=size,
                              integrated=loud.integrated_lufs, true_peak=loud.true_peak_dbtp)  # fmt: skip
         clock = _Clock(origin)
-        items = self._duration_check(info.seconds, expected_seconds, codec)
+        items = self._duration_check(info.seconds, expected_seconds, codec) + _extension_check(path, named, content)
         for name, profile in profiles.items():
             target = _Target(name, profile)
             target.format_checks(measured)
@@ -272,16 +284,20 @@ class QualityMixin(ProfilesMixin, AnalyzingMixin, ReadingMixin):
             moments.append(clock.moment(loudest, "the loudest 3 s"))
         moments = merge_moments(moments)
         failed = sum(1 for i in items if i.status == "fail")
+        checked = sum(1 for i in items if i.kind == "check" and i.status in ("pass", "fail"))
+        verdict: Literal["pass", "fail", "no_checks"] = "fail" if failed else "pass" if checked else "no_checks"
         out = QcOut(
             file=str(path), format=info.format, subtype=info.subtype, codec=codec, sample_rate=info.rate,
             channels=info.channels, seconds=round(info.seconds, 4), bitrate_kbps=measured.kbps,
             integrated_lufs=loud.integrated_lufs, loudness_range_lu=loud.loudness_range_lu,
             true_peak_dbtp=loud.true_peak_dbtp, sample_peak_dbfs=loud.sample_peak_dbfs, targets=list(profiles),
-            verdict="fail" if failed else "pass", failed=failed,
+            verdict=verdict, checked=checked, failed=failed,
             warnings=sum(1 for i in items if i.status == "warn"), items=items, moments=moments, source=source,
         )  # fmt: skip
         if not profiles:
             out.notes.append("no delivery targets: give 'targets' or set delivery.targets in a profile")
+        if verdict == "no_checks":
+            out.notes.append("nothing objective was checked: this is not a pass (give targets or expected_seconds)")
         if source.project_saved_after:
             out.notes.append("the project was saved after this file was written: export again if it changed")
         if report:
@@ -385,6 +401,14 @@ class QualityMixin(ProfilesMixin, AnalyzingMixin, ReadingMixin):
         return out.report
 
 
+def _extension_check(path: Path, named: str | None, content: str | None) -> list[QcItemOut]:
+    """A file whose name says one format and whose content is another (TW-1711: a WAV renamed .mp3)."""
+    if content is None or named is None or content == named:
+        return []
+    return [QcItemOut(id="extension", kind="check", status="fail", title="file extension matches content",
+                      measured=f"{content} content", expected=f"{named} ({path.suffix})")]  # fmt: skip
+
+
 def _reserve_report(folder: Path, base: str) -> tuple[Path, Path]:
     """Two new names, never an existing report (TW-1707, D-17: two QCs in the same second replaced the first).
     The JSON name is created exclusively, so a concurrent QC takes the next number."""
@@ -406,7 +430,7 @@ def report_markdown(out: QcOut) -> str:
     lines = [
         f"# Final QC: {Path(out.file).name}",
         "",
-        f"- **Verdict:** {out.verdict} ({out.failed} failed, {out.warnings} warnings)",
+        f"- **Verdict:** {out.verdict} ({out.checked} checked, {out.failed} failed, {out.warnings} warnings)",
         f"- **File:** `{out.file}`" + (f" (SHA-256 `{out.source.sha256[:16]}…`)" if out.source else ""),
         f"- **Format:** {out.format} {out.subtype}, {out.codec or '?'}, {out.sample_rate} Hz, {out.channels} ch, "
         f"{out.seconds:g} s" + (f", {out.bitrate_kbps:g} kbps" if out.bitrate_kbps else ""),

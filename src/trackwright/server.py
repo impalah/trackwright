@@ -105,6 +105,8 @@ TimeArg = Annotated[str, Field(description="'3. 1. 1. 0' (bar. beat. 16th. tick)
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 NAVIGATE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
+REPORT = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
+"""TW-1711 (D-12): writes only new files in the workspace (a report), never changes the project: no dry run."""
 DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False)
 
 
@@ -504,7 +506,8 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
         description="Where a voice track has speech: regions in project seconds from an export of that track alone "
         "(solo it; Cubase Elements exports only Stereo Out). Energy in the speech band (100 Hz-4 kHz) with "
         "hysteresis: starts on_db above the noise floor, lasts while off_db above it; short gaps joined, short "
-        "bumps dropped. Reads the file only; needs [analysis] enabled.",
+        "bumps dropped. Never changes the file or the project; with [workspace] enabled it stores the result in "
+        "the project's Trackwright/analysis/ cache. Needs [analysis] enabled.",
     )
     async def cubase_detect_speech(
         file: Annotated[str, Field(description="absolute path of the voice track's export")],
@@ -590,8 +593,10 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
 
     # ------------------------------------------------------------------ final QC (TW-1611)
     @server.tool(
-        annotations=READ,
-        description="Final quality control of an episode file (the delivered file or a fresh export), read-only. "
+        annotations=REPORT,
+        description="Final quality control of an episode file (the delivered file or a fresh export). Never "
+        "changes the file or the project; it writes only new files in the workspace (the analysis cache, and the "
+        "report with report=true). verdict no_checks means nothing objective was checked (no targets). "
         "Checks against the delivery profiles (default: the profile's delivery.targets): codec, channels, sample "
         "rate, bit rate, file size, integrated loudness and true peak, each with the platform's source; duration "
         "against expected_seconds. Warnings: long pauses, silence at the start or end, level changes between 10 s "
@@ -917,9 +922,10 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
         annotations=READ,
         description="Analyze an exported audio file: noise floor, levels and the silences longer than "
         "min_seconds, in project seconds. Export first with cubase_export_mix (Cubase Elements exports only "
-        "Stereo Out: solo the track to analyze it alone) and pass the file and the range start. Reads the file "
-        "only; needs [analysis] enabled. Levels are the export's (pan law, faders, inserts): prefer the "
-        "threshold relative to the noise floor.",
+        "Stereo Out: solo the track to analyze it alone) and pass the file and the range start. Never changes "
+        "the file or the project; with [workspace] enabled it stores the result in the project's "
+        "Trackwright/analysis/ cache. Needs [analysis] enabled. Levels are the export's (pan law, faders, "
+        "inserts): prefer the threshold relative to the noise floor.",
     )
     async def cubase_analyze_audio(
         file: Annotated[str, Field(description="absolute path of the audio file (WAV, AIFF, FLAC, Ogg)")],

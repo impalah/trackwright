@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
+import soundfile as sf
 
 STEP = 0.1  # seconds between short-term values
 WINDOW = 3.0  # short-term window
@@ -91,6 +92,20 @@ def loudest_moment(short_term: npt.NDArray[np.float64]) -> float | None:
 def codec_of(path: Path) -> str | None:
     """The codec a delivery profile names, from the file's extension (``.m4a`` is taken as AAC)."""
     return CODECS.get(path.suffix.lower())
+
+
+CONTAINERS = {"WAV": "wav", "WAVEX": "wav", "RF64": "wav", "W64": "wav", "MP3": "mp3", "FLAC": "flac",
+              "AIFF": "aiff", "OGG": "ogg"}  # fmt: skip
+"""soundfile's format names, as the codec a delivery profile names (AAC is not readable by soundfile)."""
+
+
+def content_codec(path: Path) -> str | None:
+    """The codec from the file's own header (TW-1711, D-13): a WAV renamed ``.mp3`` is still a WAV. None when
+    soundfile cannot read the header (AAC/MP4)."""
+    try:
+        return CONTAINERS.get(sf.info(str(path)).format)
+    except RuntimeError, sf.LibsndfileError:
+        return None
 
 
 def bitrate_kbps(size_bytes: int, seconds: float, codec: str | None) -> float | None:

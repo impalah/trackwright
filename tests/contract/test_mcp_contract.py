@@ -33,7 +33,6 @@ READ_TOOLS = {
     "cubase_analyze_audio",
     "cubase_measure_loudness",
     "cubase_detect_speech",
-    "cubase_final_qc",
     "cubase_music_analysis",
     "cubase_library",
     "cubase_transition_plan",
@@ -76,7 +75,8 @@ DESTRUCTIVE_TOOLS = {
     "cubase_split_at_locators",
     "cubase_run_command",
 }
-ALL_TOOLS = READ_TOOLS | WRITE_TOOLS | NAVIGATION_TOOLS | DESTRUCTIVE_TOOLS
+REPORT_TOOLS = {"cubase_final_qc"}  # TW-1711: writes new workspace files only, never the project: no dry run
+ALL_TOOLS = READ_TOOLS | WRITE_TOOLS | NAVIGATION_TOOLS | DESTRUCTIVE_TOOLS | REPORT_TOOLS
 STUDIO_EQ = "946051208E29496E804F64A825C8A047"
 
 
