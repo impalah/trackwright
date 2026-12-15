@@ -19,12 +19,14 @@ from trackwright.core.base import ServiceBase
 from trackwright.core.models import WorkspaceOut
 from trackwright.errors import PreconditionFailedError
 from trackwright.jsontypes import JsonObject
+from trackwright.renders import load_provenance
 from trackwright.workspace import (
     CREDITS_FILE,
     PROFILE_FILE,
     STATE_FILE,
     ItemKind,
     OwnedItem,
+    State,
     Workspace,
     atomic_write,
     credits_markdown,
@@ -110,7 +112,8 @@ class WorkspaceMixin(ServiceBase):
             action="credits", dry_run=dry_run, enabled=True, status="planned",
             project_folder=str(space.project_folder), path=str(space.path), exists=space.exists,
         )  # fmt: skip
-        sounds = credits_of(space.load_state())
+        state = space.load_state()
+        sounds = credits_of(state, self._render_provenances(space, state))
         out.credits = [asdict(c) for c in sounds]
         target = space.file(CREDITS_FILE)
         out.credits_file = str(target)
@@ -124,6 +127,23 @@ class WorkspaceMixin(ServiceBase):
         atomic_write(target, credits_markdown(sounds, space.project_folder.name).encode("utf-8"))
         out.status = "written"
         return out
+
+    @staticmethod
+    def _render_provenances(space: Workspace, state: State) -> dict[str, JsonObject]:
+        """The licence and source file of every recorded render that still has a valid provenance (TW-1710)."""
+        found: dict[str, JsonObject] = {}
+        for item in state.items:
+            if item.kind != "render":
+                continue
+            try:
+                provenance = load_provenance(space.file(item.key))
+            except PreconditionFailedError:
+                continue  # gone or broken: the recorded details are all there is
+            found[item.key] = {
+                "source_path": provenance.source.path,
+                "licence": provenance.licence.model_dump() if provenance.licence is not None else None,
+            }
+        return found
 
     def _own(
         self,

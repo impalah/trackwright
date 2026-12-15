@@ -149,7 +149,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1710 Licencias y créditos que se sostienen
 
-- **Estado:** pendiente
+- **Estado:** hecho en código (2026-12-15); queda el `cubase_library check` de solo lectura sobre la biblioteca del usuario (necesita su carpeta). Los sidecars recortan el texto antes de validar y rechazan títulos en blanco y licencias de relleno; **no** se exige origen ni URL (decisión: las grabaciones propias no tienen). Los renders `clip` y `bed` de un archivo de la biblioteca guardan un `LicenceRecord` (con el SHA-256 del sidecar) en la procedencia, y se rechazan con `NO_LICENCE` sin un sidecar válido salvo que se dé `licence_confirmed` (registrado como confirmación del usuario). Los créditos toman la licencia de la procedencia y se distinguen por el archivo de origen (sin procedencia, por la licencia entera). El escaneo salta carpetas ocultas, ofrece un enlace solo si él y su sidecar quedan dentro de la biblioteca, y guarda las duraciones por ruta, tamaño y mtime. Tests en `tests/unit/test_licences_tw1710.py`
 - **Prioridad:** 2
 - **Hallazgos:** D-04, D-08, D-09, D-22.
 - **Alcance:**

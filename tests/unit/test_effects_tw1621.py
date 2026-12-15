@@ -147,7 +147,8 @@ def test_credits_gather_every_licence_once() -> None:
              source="Storyblocks", at=21.48, track_uid="T"),
         item("renders/b.wav", "podcast-sound-effects", title="Door | close", license="CC-BY-4.0",
              attribution="Door by Someone (CC BY 4.0)", position=65.5),
-        item("renders/c.wav", "podcast-sound-effects", title="Whoosh", license="Storyblocks", position=90.0),
+        item("renders/c.wav", "podcast-sound-effects", title="Whoosh", license="Storyblocks", source="Storyblocks",
+             position=90.0),
         item("renders/d.wav", "podcast-music-bed", position=0),  # no licence: not a credit
         item("renders/e.wav", "x", license=""),
     ])  # fmt: skip

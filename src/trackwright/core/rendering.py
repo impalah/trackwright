@@ -47,9 +47,11 @@ from trackwright.core.refs import TrackSelector
 from trackwright.core.timefmt import format_seconds, parse_seconds
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.jsontypes import JsonObject
+from trackwright.library import in_library, licence_of, sidecar_path
 from trackwright.renders import (
     RENDERS,
     SILENT_DBFS,
+    LicenceRecord,
     Process,
     Provenance,
     SourceInfo,
@@ -91,6 +93,10 @@ class BedSpec(BaseModel):
         le=192000,
         description="resample the bed to this rate (the project's: Cubase would copy a file at another rate)",
     )
+    licence_confirmed: str | None = Field(
+        default=None, min_length=1,
+        description="for a library file without a valid sidecar: the licence the user confirmed (recorded)",
+    )  # fmt: skip
 
 
 class ClipSpec(BaseModel):
@@ -102,6 +108,10 @@ class ClipSpec(BaseModel):
     fade_in: float = Field(default=0.0, ge=0, le=30)
     fade_out: float = Field(default=0.0, ge=0, le=30, description="ends at the (new) end")
     sample_rate: int | None = Field(default=None, ge=8000, le=192000)
+    licence_confirmed: str | None = Field(
+        default=None, min_length=1,
+        description="for a library file without a valid sidecar: the licence the user confirmed (recorded)",
+    )  # fmt: skip
 
 
 def parse_clip(raw: JsonObject | None) -> ClipSpec:
@@ -207,6 +217,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         position = parse_seconds(start)
         if position is None:
             raise PreconditionFailedError("start looks like '2.5', '1:30' or '0:01:30.000'", code="BAD_TIME")
+        licence = self._library_licence(source, whole.licence_confirmed) if whole is not None else None
         replaced = self._replaced_track(track)
         space, folder = self.workspace_for_write(RENDERS)
         base = (name.removesuffix(".wav") if name else None) or "-".join(
@@ -256,7 +267,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
             )
         try:
             self._describe_render(out, target, peak, position, replaced, skill=skill, run_id=run_id, process=process,
-                                  parameters=parameters, source_info=source_info)  # fmt: skip
+                                  parameters=parameters, source_info=source_info, licence=licence)  # fmt: skip
         except BaseException:  # TW-1708: a render without its provenance is never left behind
             target.unlink(missing_ok=True)
             raise
@@ -275,6 +286,7 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         process: str,
         parameters: JsonObject,
         source_info: SourceInfo,
+        licence: LicenceRecord | None,
     ) -> None:
         written = probe(target)
         provenance = Provenance(
@@ -294,11 +306,28 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
             sha256=sha256(target),
             peak_dbfs=_peak_db(peak),
             source=source_info,
+            licence=licence,
         )
         write_provenance(target, provenance)
         out.status = "done"
         out.render = item_out(target, provenance, check=False)
         self._after_render(out, target, peak, position, replaced)
+
+    def _library_licence(self, source: Path, confirmed: str | None) -> LicenceRecord | None:
+        """A clip or bed of a library sound carries its licence; without a valid sidecar, only the user's explicit
+        confirmation lets it through, and it is recorded (TW-1710, D-08). Files outside the library: None."""
+        if not in_library(source, self._library_folders):
+            return None
+        try:
+            sidecar, digest = licence_of(source)
+        except PreconditionFailedError:
+            if confirmed is None:
+                raise
+            return LicenceRecord(title=source.stem, license=confirmed, confirmed_by_user=confirmed)
+        return LicenceRecord(
+            title=sidecar.title, license=sidecar.license, license_url=sidecar.license_url, source=sidecar.source,
+            attribution=sidecar.attribution, sidecar=str(sidecar_path(source)), sidecar_sha256=digest,
+        )  # fmt: skip
 
     @staticmethod
     def _after_render(out: RenderOut, target: Path, peak: float, position: float, replaced: JsonObject | None) -> None:

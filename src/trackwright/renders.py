@@ -59,6 +59,19 @@ class SourceInfo(_Model):
     channels: int
 
 
+class LicenceRecord(_Model):
+    """The licence a render was made under (TW-1710): from the library sidecar, or confirmed by the user."""
+
+    title: str
+    license: str
+    license_url: str = ""
+    source: str = ""
+    attribution: str = ""
+    sidecar: str | None = Field(default=None, description="the sidecar read, when there was a valid one")
+    sidecar_sha256: str | None = None
+    confirmed_by_user: str | None = Field(default=None, description="the user's confirmation, without a sidecar")
+
+
 class Provenance(_Model):
     """The ``<name>.json`` next to a render."""
 
@@ -79,6 +92,7 @@ class Provenance(_Model):
     sha256: str
     peak_dbfs: float | None
     source: SourceInfo
+    licence: LicenceRecord | None = Field(default=None, description="for library sounds (clip and bed renders)")
 
 
 def slug(text: str) -> str:

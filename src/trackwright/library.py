@@ -9,6 +9,7 @@ never downloads anything.
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
 from dataclasses import dataclass, field
 from datetime import date
@@ -18,15 +19,26 @@ from typing import Literal
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from trackwright.errors import PreconditionFailedError
+
 SIDECAR = ".toml"
 AUDIO = frozenset({".wav", ".wave", ".aif", ".aiff", ".flac", ".mp3", ".m4a", ".ogg"})
 Kind = Literal["music", "stinger", "effect", "ambience", "voice", "other"]
 
 
-class Sidecar(BaseModel):
-    """``<file>.toml``: what the user knows about a sound and the terms it may be used under."""
+PLACEHOLDERS = frozenset(
+    {"unknown", "none", "?", "??", "-", "--", "tbd", "todo", "n/a", "na", "n.a", "no", "nothing", "x", "pending"}
+)
+"""Words that stand for a licence nobody wrote down (compared lowercase, without a final dot)."""
 
-    model_config = ConfigDict(extra="forbid")
+
+class Sidecar(BaseModel):
+    """``<file>.toml``: what the user knows about a sound and the terms it may be used under.
+
+    Text is stripped before it is checked (TW-1710, D-04: ``license = "   "`` used to pass). A source or URL is not
+    required: the user's own recordings have neither, and the licence names the terms."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     title: str = Field(min_length=1)
     kind: Kind
@@ -43,7 +55,7 @@ class Sidecar(BaseModel):
     @field_validator("license")
     @classmethod
     def _real_licence(cls, value: str) -> str:
-        if value.strip().lower() in {"unknown", "none", "?", "-", "tbd", "todo"}:
+        if value.strip().lower().rstrip(".") in PLACEHOLDERS:
             raise ValueError("the licence is not known: the sound cannot be offered until it is")
         return value.strip()
 
@@ -69,7 +81,21 @@ def sidecar_path(audio: Path) -> Path:
     return audio.with_name(audio.name + SIDECAR)
 
 
+_DURATIONS: dict[tuple[str, int, int], float | None] = {}
+"""Durations by (path, size, mtime): reading every header again on each scan is the slow part (TW-1710)."""
+
+
 def _duration(path: Path) -> float | None:
+    stat = path.stat()
+    key = (str(path), stat.st_size, stat.st_mtime_ns)
+    if key not in _DURATIONS:
+        if len(_DURATIONS) > 20_000:
+            _DURATIONS.clear()
+        _DURATIONS[key] = _read_duration(path)
+    return _DURATIONS[key]
+
+
+def _read_duration(path: Path) -> float | None:
     try:
         info = sf.info(str(path))
     except RuntimeError, sf.LibsndfileError:
@@ -87,7 +113,7 @@ def scan(folders: list[Path]) -> tuple[list[Item], Problems]:
             problems.missing_folders.append(root)
             continue
         for audio in sorted(p for p in root.rglob("*") if p.suffix.lower() in AUDIO and p.is_file()):
-            if audio.name.startswith("."):
+            if not _offerable(root, audio):
                 continue
             side = sidecar_path(audio)
             if not side.is_file():
@@ -107,6 +133,39 @@ def scan(folders: list[Path]) -> tuple[list[Item], Problems]:
             if audio.suffix.lower() in AUDIO and not audio.is_file():
                 problems.orphan_sidecars.append(side)
     return items, problems
+
+
+def _offerable(root: Path, path: Path) -> bool:
+    """Not hidden (nor inside a hidden folder), and not a link that leads out of the library (TW-1710, D-22)."""
+    relative = path.relative_to(root)
+    if any(part.startswith(".") for part in relative.parts):
+        return False
+    resolved_root = root.resolve()
+    return path.resolve().is_relative_to(resolved_root) and sidecar_path(path).resolve().is_relative_to(resolved_root)
+
+
+def in_library(path: Path, folders: list[Path]) -> bool:
+    resolved = path.resolve()
+    return any(resolved.is_relative_to(f.expanduser().resolve()) for f in folders)
+
+
+def licence_of(audio: Path) -> tuple[Sidecar, str]:
+    """The sidecar of a library sound and its SHA-256, or ``NO_LICENCE`` (TW-1710, D-08)."""
+    side = sidecar_path(audio)
+    if not side.is_file():
+        raise PreconditionFailedError(
+            f"{audio.name} is in the library but has no licence ({side.name}): complete it, or confirm its licence "
+            "explicitly", code="NO_LICENCE", details={"sidecar": str(side)},
+        )  # fmt: skip
+    raw = side.read_bytes()
+    try:
+        sidecar = Sidecar.model_validate(tomllib.loads(raw.decode("utf-8")))
+    except (ValidationError, ValueError) as exc:
+        raise PreconditionFailedError(
+            f"the licence of {audio.name} is not valid ({side.name}): fix it, or confirm its licence explicitly",
+            code="NO_LICENCE", details={"sidecar": str(side), "reason": str(exc)[:300]},
+        ) from exc  # fmt: skip
+    return sidecar, hashlib.sha256(raw).hexdigest()
 
 
 def search(

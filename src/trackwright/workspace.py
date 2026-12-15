@@ -286,24 +286,32 @@ class Credit:
     at: list[float] = field(default_factory=list)
 
 
-def credits_of(state: State) -> list[Credit]:
-    """Every sound recorded with a licence (``details.license``), once per sound, with where it is used."""
-    sounds: dict[str, Credit] = {}
+def credits_of(state: State, provenances: dict[str, JsonObject] | None = None) -> list[Credit]:
+    """Every sound recorded with a licence, once per sound, with where it is used.
+
+    TW-1710 (D-09): a render's provenance (``provenances[key]``: its ``licence`` and ``source_path``) wins over
+    the details a skill recorded, and sounds are told apart by their source file, never by their title alone, so
+    two sounds called "Whoosh" keep both credits. Without a provenance, the whole licence tells them apart."""
+    sounds: dict[tuple[str, ...], Credit] = {}
     for item in state.items:
         d = item.details
-        licence = d.get("license")
-        if not isinstance(licence, str) or not licence:
+        known = (provenances or {}).get(item.key) or {}
+        recorded = known.get("licence") if isinstance(known.get("licence"), dict) else None
+        fields = recorded or d
+        licence = fields.get("license")
+        if not isinstance(licence, str) or not licence.strip():
             continue
-        title = str(d.get("title") or Path(item.key).stem)
-        entry = sounds.setdefault(
-            title, Credit(title, licence, str(d.get("source") or ""), str(d.get("attribution") or ""))
-        )
+        title = str(fields.get("title") or d.get("title") or Path(item.key).stem)
+        source, attribution = str(fields.get("source") or ""), str(fields.get("attribution") or "")
+        origin = known.get("source_path")
+        key = ("file", str(origin)) if isinstance(origin, str) else ("text", title, licence, source, attribution)
+        entry = sounds.setdefault(key, Credit(title, licence, source, attribution))
         if item.skill not in entry.skills:
             entry.skills.append(item.skill)
         when = d.get("at", d.get("position"))
         if isinstance(when, int | float) and round(float(when), 3) not in entry.at:
             entry.at.append(round(float(when), 3))
-    return sorted(sounds.values(), key=lambda c: c.title.lower())
+    return sorted(sounds.values(), key=lambda c: (c.title.lower(), c.license, c.source))
 
 
 def _clock(seconds: float) -> str:

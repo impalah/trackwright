@@ -149,7 +149,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1710 Licences and credits that hold
 
-- **Status:** pending
+- **Status:** done in code (2026-12-15); the read-only `cubase_library check` on the user's library is pending (it needs the user's folder). Sidecars strip text before validating and refuse blank titles and placeholder licences; a source or URL is **not** required (decision: own recordings have neither). `clip` and `bed` renders of a library file store a `LicenceRecord` (with the sidecar's SHA-256) in the provenance, and refuse `NO_LICENCE` without a valid sidecar unless `licence_confirmed` is given (recorded as the user's confirmation). Credits take the provenance's licence and are keyed by the source file (without a provenance, by the whole licence). The scan skips hidden folders, offers a link only when it and its sidecar resolve inside the library, and caches durations by path, size and mtime. Tests in `tests/unit/test_licences_tw1710.py`
 - **Priority:** 2
 - **Findings:** D-04, D-08, D-09, D-22.
 - **Scope:**
