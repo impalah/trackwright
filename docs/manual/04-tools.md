@@ -64,6 +64,7 @@ Errors arrive as tool errors, in the format `CODE: message | details: {...}`. Th
 | `BUSY` | Another write, or another tool's operation on Cubase (also from another MCP server on the same bridge), was still in progress after 10 s, and this one **was not sent**. It can be retried. Tools run one at a time so that no tool changes the selection, cursor or locators in the middle of another's steps; reads do not wait. |
 | `INTERNAL_ERROR` | Unexpected error in the bridge. For writes, the outcome is unknown (`outcome: unknown`). |
 | `STALE_SESSION` | Cubase reloaded the script during the operation; it stopped before writing further. |
+| `CLEANUP_FAILED` | The operation was done, but putting Cubase back (cursor, locators, selection, tool, automation flags) failed in part: `details.cleanup_errors` lists each step; check those in Cubase. When the operation itself failed, its own error is kept and the same list is added to its `details`. The transport is always stopped first, even after a script reload. |
 | `TIMEOUT` | Cubase did not respond in time. For writes: outcome unknown. |
 | `WRITES_DISABLED`, `NOT_ALLOWED` | The configuration does not allow that write. |
 | `ANALYSIS_DISABLED`, `TOO_LONG` | The configuration does not allow reading audio, or the file is longer than allowed. |

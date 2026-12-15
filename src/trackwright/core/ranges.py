@@ -18,7 +18,7 @@ import itertools
 import math
 from typing import Literal
 
-from trackwright.core.base import MIXER, operation
+from trackwright.core.base import MIXER, operation, restoring
 from trackwright.core.models import RangeEditOut, TrackEdgesOut
 from trackwright.core.project import ProjectMixin
 from trackwright.core.refs import TrackSelector
@@ -66,11 +66,10 @@ class RangeMixin(ProjectMixin):
     def _span_seconds(self, transport: int, start: str, end: str, unit: str) -> tuple[float, float]:
         """Both ends in seconds. Converting bars moves the cursor: it always goes back, even on a bad value."""
         cursor = self._cursor_seconds(transport) if unit == "bars" else None
-        try:
-            return self._seconds_of(transport, start, unit), self._seconds_of(transport, end, unit)
-        finally:
+        with restoring() as cleanup:
             if cursor is not None:
-                self._move_cursor_seconds(transport, cursor)
+                cleanup.add("put the cursor back", lambda: self._move_cursor_seconds(transport, cursor, check=False))
+            return self._seconds_of(transport, start, unit), self._seconds_of(transport, end, unit)
 
     def _transport_flag(self, transport: int, tag: int) -> bool:
         return float(self.call("da.param.get", {"id": transport, "tag": tag, **MIXER}).get("process") or 0) >= 0.5
@@ -121,11 +120,10 @@ class RangeMixin(ProjectMixin):
         until = self._seconds_of(transport, end, "seconds") if end is not None else math.inf
         cursor = self._cursor_seconds(transport)
         selected = self.call("da.base").get("base")
-        try:
+        with restoring() as cleanup:
+            cleanup.add("put the cursor and selection back", lambda: self._restore(transport, {}, cursor, selected))
             self.select_channel(int(item["id"]))
             edges, complete = self.probe_edges(transport, origin, until=until, limit=limit)
-        finally:
-            self._restore(transport, {}, cursor, selected)
         inside = [e for e in edges if e <= until + SECONDS_TOLERANCE]
         out = TrackEdgesOut(
             track=info.name,
@@ -235,7 +233,13 @@ class RangeMixin(ProjectMixin):
         selected = self.call("da.base").get("base")
         probe_from = max(start - PROBE_MARGIN, 0.0)
         steps = 0
-        try:
+        with restoring() as cleanup:  # TW-1704: every step runs, and none hides the edit's own error
+            cleanup.add("clear the selection", self._clear_selection)
+            cleanup.add(
+                "put the cursor and selection back", lambda: self._restore(transport, {}, cursor_before, selected)
+            )
+            cleanup.add("count the Undo steps", lambda: setattr(out, "undo_steps", steps))
+            out.notes.append("the Object Selection tool is active")
             self._range_cmd("tool.select")
             self.select_channel(channel)
             before = self.probe_edges(transport, probe_from)
@@ -254,11 +258,6 @@ class RangeMixin(ProjectMixin):
                 if not deleted:
                     break
             out.applied = True
-        finally:
-            out.undo_steps = steps
-            self._clear_selection()
-            out.notes.append("the Object Selection tool is active")
-            self._restore(transport, {}, cursor_before, selected)
         self.select_channel(channel)
         after = self.probe_edges(transport, probe_from)
         self._restore(transport, {}, cursor_before, selected)
@@ -321,7 +320,13 @@ class RangeMixin(ProjectMixin):
         selected = self.call("da.base").get("base")
         probe_from = max(start - PROBE_MARGIN, 0.0)
         before: tuple[list[float], bool] | None = None
-        try:
+        with restoring() as cleanup:  # TW-1704: every step runs, and none hides the edit's own error
+            cleanup.add("select the Object Selection tool", lambda: self._range_cmd("tool.select"))
+            cleanup.add(
+                "put the locators, cursor and selection back",
+                lambda: self._restore(transport, locators, cursor_before, selected),
+            )
+            out.notes.append("the Object Selection tool is active again")
             if probe_item is not None:
                 self.select_channel(int(str(probe_item["id"])))
                 before = self.probe_edges(transport, probe_from)
@@ -350,10 +355,6 @@ class RangeMixin(ProjectMixin):
             out.undo_steps = 1
             if not self._performable("edit.undo"):
                 out.notes.append("Undo is not available: Cubase may be showing a dialog; answer it")
-        finally:
-            self._range_cmd("tool.select")
-            out.notes.append("the Object Selection tool is active again")
-            self._restore(transport, locators, cursor_before, selected)
         if probe_item is not None and before is not None and out.applied:
             self.select_channel(int(str(probe_item["id"])))
             after = self.probe_edges(transport, probe_from)

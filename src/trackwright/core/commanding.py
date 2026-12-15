@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Literal
 
 from trackwright.commands import COMMANDS, CommandSpec
-from trackwright.core.base import operation
+from trackwright.core.base import operation, restoring
 from trackwright.core.models import CommandOut, CommandStatus
 from trackwright.core.project import ProjectMixin
 from trackwright.core.refs import TrackSelector
@@ -254,11 +254,10 @@ class CommandingMixin(ProjectMixin):
             # The locators cannot be set through the seconds display (verified, TW-1211): cursor, then Set Locator.
             transport = self._transport_id()
             cursor = self._cursor_seconds(transport)
-            try:
+            with restoring() as cleanup:  # TW-1704: the cursor goes back, keeping any error of the locators
+                cleanup.add("put the cursor back", lambda: self._move_cursor_seconds(transport, cursor, check=False))
                 left_pos = bars_tuple(self._set_locator_seconds(transport, "left", seconds[0]))
                 right_pos = bars_tuple(self._set_locator_seconds(transport, "right", seconds[1]))
-            finally:
-                self._move_cursor_seconds(transport, cursor)
             details["left_bars"], details["right_bars"] = (format_bars(p) if p else None for p in (left_pos, right_pos))
         else:
             for which, text in (("cycleLeft", left_text), ("cycleRight", right_text)):

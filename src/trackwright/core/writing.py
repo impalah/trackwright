@@ -12,7 +12,7 @@ Navigation (selecting a track, moving the cursor) changes no project data and is
 
 from __future__ import annotations
 
-from trackwright.core.base import MIXER, converted_value, operation
+from trackwright.core.base import MIXER, converted_value, operation, restoring
 from trackwright.core.models import (
     Change,
     InsertPluginOut,
@@ -374,10 +374,9 @@ class WritingMixin(ProjectMixin):
                                verified=abs(landed - seconds) <= SECONDS_TOLERANCE,
                                note=f"cursor at {format_seconds(landed)} (read back in seconds)")  # fmt: skip
         cursor = self._cursor_seconds(transport)
-        try:
+        with restoring() as cleanup:  # the cursor was only a means: put it back (TW-1704: keeping any error)
+            cleanup.add("put the cursor back", lambda: self._move_cursor_seconds(transport, cursor, check=False))
             locator = self._set_locator_seconds(transport, "left" if which == "cycle_left" else "right", seconds)
-        finally:
-            self._move_cursor_seconds(transport, cursor)  # the cursor was only a means: put it back
         expected = bars_tuple(locator)
         raw = (self.call("transport.get").get("primary") or {}).get(field) or {}
         after = TimePosition(time=str(raw.get("time", "")), format=raw.get("format"))

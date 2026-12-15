@@ -68,7 +68,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1704 Limpieza que ni se detiene antes de tiempo ni oculta el error
 
-- **Estado:** pendiente
+- **Estado:** hecho en código (2026-12-15); falta comprobar en Cubase la grabación interrumpida. `restoring()` y `Cleanup` en `core/base.py`: todos los pasos se ejecutan, los fallos van a `details.cleanup_errors` del error original o se convierten en `CLEANUP_FAILED`. `record_automation` para primero el transporte (con `session_free()`, así que también tras recargar el script), libera un toque que se intentó aunque su respuesta agotara el tiempo, y después restaura Write y Read; `_verify`, las ediciones de rango, `track_edges`, `set_position` y `split_at_locators` usan el mismo ayudante. El cliente del puente marca con `outcome: unknown` una escritura cuya conexión se rompió o se cerró sin respuesta. Tests en `tests/unit/test_cleanup_tw1704.py` (sonda p04, una recarga durante la grabación, un TIMEOUT destructivo que se conserva frente a un error de limpieza)
 - **Prioridad:** 1
 - **Hallazgos:** I-04, I-05, I-08.
 - **Alcance:**

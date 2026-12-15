@@ -283,6 +283,11 @@ def unwrap(response: JsonObject) -> JsonObject:
     return result if isinstance(result, dict) else {}
 
 
+def _unknown_outcome(op: str) -> JsonObject:
+    """TW-1704 (I-08): a write that may have reached Cubase is never retried: say its outcome is unknown."""
+    return {"outcome": "unknown"} if op in WRITE_OPS else {}
+
+
 class BridgeClient:
     """Client used by the MCP server and the CLI to reach the bridge."""
 
@@ -324,10 +329,14 @@ class BridgeClient:
             ) from exc
         except OSError as exc:  # I-08: reset, broken pipe, path too long...: an error with a code, not a traceback
             raise BridgeUnavailableError(
-                f"cannot talk to the bridge at {self.socket_path}: {exc}", details={"op": op, "sent": "unknown"}
+                f"cannot talk to the bridge at {self.socket_path}: {exc}",
+                details={"op": op, "sent": "unknown", **_unknown_outcome(op)},
             ) from exc
         if not buffer:
-            raise BridgeUnavailableError("the bridge closed the connection without answering")
+            raise BridgeUnavailableError(
+                "the bridge closed the connection without answering",
+                details={"op": op, "sent": True, **_unknown_outcome(op)},
+            )
         try:
             response = json.loads(buffer)
         except ValueError as exc:

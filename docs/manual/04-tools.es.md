@@ -64,6 +64,7 @@ Los errores llegan como error de herramienta, con el formato `CÓDIGO: mensaje |
 | `BUSY` | Otra escritura, u otra operación de una herramienta sobre Cubase (también desde otro servidor MCP en el mismo puente), seguía en curso pasados 10 s, y esta **no se envió**. Se puede repetir. Las herramientas se ejecutan de una en una para que ninguna cambie la selección, el cursor o los localizadores en mitad de los pasos de otra; las lecturas no esperan. |
 | `INTERNAL_ERROR` | Error inesperado en el puente. En escrituras, el resultado es desconocido (`outcome: unknown`). |
 | `STALE_SESSION` | Cubase recargó el script durante la operación; se detuvo antes de seguir escribiendo. |
+| `CLEANUP_FAILED` | La operación se hizo, pero devolver Cubase a su estado (cursor, localizadores, selección, herramienta, indicadores de automatización) falló en parte: `details.cleanup_errors` lista cada paso; compruébalos en Cubase. Si la operación misma falló, se conserva su propio error y se añade la misma lista a sus `details`. El transporte siempre se para primero, incluso tras recargar el script. |
 | `TIMEOUT` | Cubase no respondió a tiempo. En escrituras: resultado desconocido. |
 | `WRITES_DISABLED`, `NOT_ALLOWED` | La configuración no permite esa escritura. |
 | `ANALYSIS_DISABLED`, `TOO_LONG` | La configuración no permite leer audio, o el archivo es más largo de lo permitido. |

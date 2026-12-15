@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Concatenate, Protocol, TypeVar
 
+from loguru import logger
+
 from trackwright.core.locking import OperationLock
 from trackwright.core.models import ParameterInfo, TrackInfo, Value
 from trackwright.core.policy import WritePolicy
@@ -73,6 +75,54 @@ class SoloChange:
 
 
 _INACTIVE = object()
+
+
+class Cleanup:
+    """Steps that put Cubase back after an operation (TW-1704, review findings I-04 and I-05).
+
+    Every step runs even when an earlier one fails, and a failing step never hides the error that ended the
+    operation: with :func:`restoring`, cleanup failures go into that error's ``details.cleanup_errors``, or
+    become ``CLEANUP_FAILED`` when the operation itself succeeded.
+    """
+
+    def __init__(self) -> None:
+        self._steps: list[tuple[str, Callable[[], object]]] = []
+        self.errors: list[str] = []
+
+    def add(self, what: str, step: Callable[[], object]) -> None:
+        self._steps.append((what, step))
+
+    def run(self) -> None:
+        steps, self._steps = self._steps, []
+        for what, step in steps:
+            try:
+                step()
+            except TrackwrightError as exc:
+                logger.warning("cleanup step failed ({}): {}", what, exc)
+                self.errors.append(f"{what}: {exc.code}: {exc.message}")
+
+
+@contextmanager
+def restoring() -> Iterator[Cleanup]:
+    """Run the registered cleanup steps at the end, keeping the operation's own error (TW-1704)."""
+    cleanup = Cleanup()
+    try:
+        yield cleanup
+    except TrackwrightError as exc:
+        cleanup.run()
+        if cleanup.errors:
+            exc.details.setdefault("cleanup_errors", []).extend(cleanup.errors)
+        raise
+    except BaseException:
+        cleanup.run()
+        raise
+    cleanup.run()
+    if cleanup.errors:
+        raise TrackwrightError(
+            "the operation was done, but putting Cubase back failed: check it in Cubase",
+            code="CLEANUP_FAILED",
+            details={"cleanup_errors": cleanup.errors},
+        )
 
 
 def converted_value(converted: JsonObject) -> float:
@@ -167,6 +217,17 @@ class ServiceBase:
             yield
         finally:
             self._local.session = _INACTIVE
+
+    @contextmanager
+    def session_free(self) -> Iterator[None]:
+        """Calls that name no object (``transport.stop``) are safe in any session: let a cleanup send them
+        even after the script reloaded (TW-1704, I-04)."""
+        pinned = getattr(self._local, "session", _INACTIVE)
+        self._local.session = _INACTIVE
+        try:
+            yield
+        finally:
+            self._local.session = pinned
 
     def call(self, op: str, params: JsonObject | None = None) -> JsonObject:
         if op in WRITE_OPS and getattr(self._local, "reading", False):

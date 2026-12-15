@@ -17,7 +17,7 @@ import re
 import time
 from collections.abc import Iterator
 
-from trackwright.core.base import MIXER, converted_value, operation
+from trackwright.core.base import MIXER, converted_value, operation, restoring
 from trackwright.core.models import (
     AutomationPoint,
     AutomationRecordOut,
@@ -354,7 +354,8 @@ class AutomationMixin(ProjectMixin):
         self.call("cmd.run", {"key": "transport.start"})
 
     def _stop(self) -> None:
-        self.call("cmd.run", {"key": "transport.stop"})
+        with self.session_free():  # TW-1704: stopping names no object, so it is safe after a script reload
+            self.call("cmd.run", {"key": "transport.stop"})
 
     @staticmethod
     def _deadline(start_beats: float, end_beats: float) -> float:
@@ -383,8 +384,23 @@ class AutomationMixin(ProjectMixin):
         write_before = self._flag_state(item, Channel.WRITE_AUTOMATION)
         read_before = self._flag_state(item, Channel.READ_AUTOMATION)
         written: list[WrittenPoint] = []
-        touched = complete = False
-        try:
+        touch = {"attempted": False}
+        complete = False
+        with restoring() as cleanup:
+            # TW-1704 (I-04): every step runs even if one fails; stop first, so nothing more is written over the
+            # existing automation; release a touch that was attempted, even if its answer timed out
+            cleanup.add("stop the transport", self._stop)
+            cleanup.add(
+                "release the control",
+                lambda: touch["attempted"] and self.call("auto.control", {"key": key, "touch": False}),
+            )
+            cleanup.add("restore Write", lambda: self._flag(item, Channel.WRITE_AUTOMATION, write_before))
+            # TW-1616: Read stays on after a recording, or Cubase plays the parameter's last value instead of the
+            # new curve (seen live: an export flat at the last point's -10 dB, TW-1635 (1)); untouched, as before
+            cleanup.add(
+                "restore Read",
+                lambda: self._flag(item, Channel.READ_AUTOMATION, True if touch["attempted"] else read_before),
+            )
             self._flag(item, Channel.READ_AUTOMATION, False)  # existing automation must not fight the new curve
             self._flag(item, Channel.WRITE_AUTOMATION, True)
             self._play_from(start, meter)
@@ -393,21 +409,14 @@ class AutomationMixin(ProjectMixin):
                     self._sleep(0.02)
                     continue
                 value = interpolate(curve, beat)
-                result = self.call("auto.control", {"key": key, "value": value, **({} if touched else {"touch": True})})
-                touched = True
+                first = not touch["attempted"]
+                touch["attempted"] = True
+                result = self.call("auto.control", {"key": key, "value": value, **({"touch": True} if first else {})})
                 written.append(WrittenPoint(position=format_bars(from_beats(beat, meter)), value=value,
                                             display=result.get("display")))  # fmt: skip
                 if beat >= curve[-1][0]:
                     complete = True
                     break
-        finally:
-            if touched:
-                self.call("auto.control", {"key": key, "touch": False})
-            self._stop()
-            self._flag(item, Channel.WRITE_AUTOMATION, write_before)
-            # TW-1616: Read stays on after a recording, or Cubase plays the parameter's last value instead of the
-            # new curve (seen live: an export flat at the last point's -10 dB, TW-1635 (1)); untouched, as before
-            self._flag(item, Channel.READ_AUTOMATION, True if touched else read_before)
         if not written:
             raise TrackwrightError("playback did not reach the first point; nothing was recorded", code="NOT_RECORDED")
         return written, complete
@@ -418,7 +427,9 @@ class AutomationMixin(ProjectMixin):
         read_before = self._flag_state(item, Channel.READ_AUTOMATION)
         mismatches: list[str] = []
         checked = 0
-        try:
+        with restoring() as cleanup:
+            cleanup.add("stop the transport", self._stop)
+            cleanup.add("restore Read", lambda: self._flag(item, Channel.READ_AUTOMATION, read_before))
             self._flag(item, Channel.READ_AUTOMATION, True)
             self._play_from(start, meter)
             pending = list(curve)
@@ -435,7 +446,4 @@ class AutomationMixin(ProjectMixin):
                     mismatches.append(f"{format_bars(from_beats(beat, meter))}: expected {expected:.3f}, read {value}")
                 while pending and pending[0][0] <= beat + 1e-9:
                     pending.pop(0)
-        finally:
-            self._stop()
-            self._flag(item, Channel.READ_AUTOMATION, read_before)
         return checked > 0 and not mismatches, mismatches

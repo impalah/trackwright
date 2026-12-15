@@ -68,7 +68,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1704 Cleanup that neither stops early nor hides the error
 
-- **Status:** pending
+- **Status:** done in code (2026-12-15); the interrupted recording in Cubase is still to be checked. `restoring()` and `Cleanup` in `core/base.py`: every step runs, failures go to the original error's `details.cleanup_errors` or become `CLEANUP_FAILED`. `record_automation` stops the transport first (through `session_free()`, so also after a script reload), releases a touch that was attempted even when its answer timed out, then restores Write and Read; `_verify`, range edits, `track_edges`, `set_position` and `split_at_locators` use the same helper. The bridge client marks a write whose connection broke or closed unanswered with `outcome: unknown`. Tests in `tests/unit/test_cleanup_tw1704.py` (probe p04, a reload while recording, a destructive TIMEOUT kept over a cleanup error)
 - **Priority:** 1
 - **Findings:** I-04, I-05, I-08.
 - **Scope:**
