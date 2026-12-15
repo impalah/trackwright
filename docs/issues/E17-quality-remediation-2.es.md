@@ -204,7 +204,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1714 Las camas musicales mantienen el pulso
 
-- **Estado:** pendiente
+- **Estado:** hecho en código (2026-12-15); falta comprobar de oído en Cubase una cama hecha con música del usuario. `render_bed` coloca cada pieza entera y funde sobre el comienzo de la siguiente; la parte que sale es la música que seguía a la pieza anterior en el archivo (A-01); si al archivo le queda menos, eso sale antes, con una nota. Las posiciones de las uniones y la duración ya no restan el fundido. `curve`: `equal_gain` por defecto (dos pasajes idénticos suman el original), `equal_power` a elegir. `plan_bed` rechaza un bucle no más largo que su fundido y un final más corto que él (`parse_bed` también, también tras `align`: A-02), y calcula las repeticiones directamente. Decisión: sin límite frente a la intro, porque el fundido queda ahora después de cada unión, dentro de la pieza siguiente. La salida se reserva de antemano (A-08). Una música más larga que el objetivo se corta ahí con un fundido de salida de hasta 2 s (`fade_out`, A-11). La versión de caché de `music` pasa a 2 (cambió su módulo, no sus resultados). Pruebas: `tests/unit/test_bed_tw1714.py` (rejilla de clics con fundidos de 0,1 y 0,25 s, sin subida en un bucle alineado y +2 dB con igual potencia, los rechazos, un objetivo recortado, sin música tras el bucle, 10 frente a 40 minutos); las expectativas antiguas de `test_music_tw1617` y `test_music_bed_tw1618` se ajustan a las nuevas uniones.
 - **Prioridad:** 3
 - **Hallazgos:** A-01, A-02, A-08, A-11.
 - **Alcance:**

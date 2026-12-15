@@ -204,7 +204,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1714 Music beds keep the beat
 
-- **Status:** pending
+- **Status:** done in code (2026-12-15); the check by ear of a bed rendered from the user's music in Cubase is pending. `render_bed` places every piece whole and crossfades over the start of the next one, the fading-out part being the music that followed the previous piece in the file (A-01); where the file has less left, that fades out early, with a note. Seam times and the length no longer subtract the fade. `curve`: `equal_gain` by default (identical passages sum to the original), `equal_power` as a choice. `plan_bed` refuses a loop not longer than its crossfade and an ending shorter than it (`parse_bed` too, also after `align`: A-02), and computes the repeats directly. Decision: no limit against the intro, since the fade now lies after each seam, inside the next piece. The output is preallocated (A-08). Music longer than the target is cut there with a fade out of up to 2 s (`fade_out`, A-11). The `music` cache version is now 2 (its module changed; its results did not). Tests: `tests/unit/test_bed_tw1714.py` (a click grid at 0.1 and 0.25 s fades, no bump on an aligned loop and +2 dB with equal power, the refusals, a cut target, no music after the loop, 10 against 40 minutes); old expectations in `test_music_tw1617` and `test_music_bed_tw1618` updated to the new seams.
 - **Priority:** 3
 - **Findings:** A-01, A-02, A-08, A-11.
 - **Scope:**

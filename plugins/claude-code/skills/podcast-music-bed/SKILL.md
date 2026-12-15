@@ -49,7 +49,7 @@ For a prepared loop or a region the user marks, skip the candidates; the render 
 
 ### 3. Propose
 
-The plan: the loop (start, end, length), how many times it repeats, the bed's length against the target (`short_by`: it is never longer and never stretched), where the seams fall in the bed, and the crossfade. If the bed falls well short, offer a shorter loop (finer steps), a longer target, or a fade instead of a loop.
+The plan: the loop (start, end, length), how many times it repeats, the bed's length against the target (`short_by`: it is never longer and never stretched; music already longer than the target is cut there with a fade out, which the notes say), where the seams fall in the bed, and the crossfade. If the bed falls well short, offer a shorter loop (finer steps), a longer target, or a fade instead of a loop.
 
 ### 4. Preview
 

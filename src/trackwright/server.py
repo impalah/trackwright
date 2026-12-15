@@ -888,7 +888,8 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
             dict[str, Any] | None,
             Field(
                 description="bed: loop_start, loop_end, ending_start (seconds in the music file, from "
-                "cubase_music_analysis or the user), target_seconds, crossfade (default 0.1 s), align (line a "
+                "cubase_music_analysis or the user), target_seconds, crossfade (default 0.1 s, shorter than the "
+                "loop), curve (equal_gain or equal_power), align (line a "
                 "marked loop's end up with its start), sample_rate (the project's, so Cubase imports it without "
                 "a copy)"
             ),

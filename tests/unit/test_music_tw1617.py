@@ -88,9 +88,10 @@ def test_a_bed_never_goes_over_and_ends_naturally() -> None:
     # to the loop's end, back to its start, and on the last pass on to the end of the file
     assert plan.pieces[0] == (0.0, 10.0)
     assert plan.pieces[-1] == (2.0, 38.0)
-    assert plan.repeats == 2  # 38 + 2 x 8 - 2 x 0.01 = 53.98; three would be 61.97
-    assert plan.seconds == pytest.approx(53.98)
-    assert plan_bed(loop, 38.0, target=1.0).pieces == [(0.0, 38.0)]  # shorter than the music: the music as it is
+    assert plan.repeats == 2  # 38 + 2 x 8 = 54 (TW-1714: seams no longer eat the crossfade); three would be 62
+    assert plan.seconds == pytest.approx(54.0)
+    short = plan_bed(loop, 38.0, target=30.0)  # TW-1714 (A-11): longer than the target: cut there, faded out
+    assert (short.pieces, short.seconds, short.fade_out) == ([(0.0, 30.0)], 30.0, 2.0)
     jump = plan_bed(loop, 38.0, target=60.0, ending_start=34.0)
     assert jump.pieces[0] == (0.0, 2.0)
     assert jump.pieces[-1] == (34.0, 38.0)
@@ -99,7 +100,7 @@ def test_a_bed_never_goes_over_and_ends_naturally() -> None:
         plan_bed(loop, 38.0, target=60.0, ending_start=5.0)
     x = song(120.0)
     rendered = render_bed(x, RATE, plan)
-    assert len(rendered) / RATE == pytest.approx(53.98, abs=0.001)
+    assert len(rendered) / RATE == pytest.approx(54.0, abs=0.001)
     fade = round(0.01 * RATE)  # after its crossfade the last pass is the original, sample for sample
     assert np.allclose(rendered[-28 * RATE :, 0], x[10 * RATE : 38 * RATE], atol=1e-9)
     assert rendered.shape[0] > fade
@@ -150,7 +151,7 @@ def test_the_analysis_and_the_bed_render(fake: FakeCubase, tmp_path: Path) -> No
     for bad in (
         {**bed, "loop_end": bed["loop_start"]},
         {**bed, "ending_start": 1.0},  # inside the loop
-        {**bed, "loop_end": bed["loop_start"] + 1.0, "crossfade": 0.6},
+        {**bed, "loop_end": bed["loop_start"] + 1.0, "crossfade": 1.0},  # TW-1714: not longer than its crossfade
         {**bed, "colour": 1},
     ):
         with pytest.raises(PreconditionFailedError):

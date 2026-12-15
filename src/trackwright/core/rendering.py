@@ -29,6 +29,7 @@ from trackwright.analysis import decoded, probe
 from trackwright.analysis.leveling import curve_db
 from trackwright.analysis.music import (
     BedPlan,
+    Curve,
     Loop,
     estimate_tempo,
     mono,
@@ -82,8 +83,18 @@ class BedSpec(BaseModel):
     ending_start: float | None = Field(
         default=None, ge=0, description="jump to this ending; null: the last pass carries on to the end of the file"
     )
-    target_seconds: float = Field(gt=0, le=3 * 3600, description="the bed's length; never exceeded")
-    crossfade: float = Field(default=0.1, ge=0, le=4, description="equal-power crossfade at every seam")
+    target_seconds: float = Field(
+        gt=0, le=3 * 3600,
+        description="the bed's length; never exceeded (music longer than it is cut there with a fade out)",
+    )  # fmt: skip
+    crossfade: float = Field(
+        default=0.1, ge=0, le=4, description="seconds after every seam: the next piece fades in over the music "
+        "that followed the previous one; shorter than the loop",
+    )  # fmt: skip
+    curve: Curve = Field(
+        default="equal_gain",
+        description="crossfade curve: equal_gain (no level bump where the loop lines up) or equal_power",
+    )
     align: bool = Field(
         default=False, description="line loop_end up with loop_start by correlation (a region the user marked)"
     )
@@ -135,8 +146,8 @@ def parse_bed(raw: JsonObject | None) -> BedSpec:
         raise PreconditionFailedError("loop_end must be after loop_start", code="BAD_REQUEST")
     if bed.ending_start is not None and bed.ending_start < bed.loop_end:
         raise PreconditionFailedError("the ending must start after the loop ends", code="BAD_REQUEST")
-    if bed.crossfade * 2 >= bed.loop_end - bed.loop_start:
-        raise PreconditionFailedError("the crossfade is too long for the loop", code="BAD_REQUEST")
+    if bed.crossfade >= bed.loop_end - bed.loop_start - 1e-9:  # TW-1714 (A-02)
+        raise PreconditionFailedError("the loop must be longer than its crossfade", code="BAD_REQUEST")
     return bed
 
 
@@ -404,15 +415,24 @@ class RenderingMixin(DuckingMixin, AnalyzingMixin):
         if loop_end > total or loop_end <= bed.loop_start:
             raise PreconditionFailedError("the aligned loop does not fit in the file", code="BAD_REQUEST")
         score = seam_score(x, rate, estimate_tempo(x, rate), bed.loop_start, loop_end)
-        plan = plan_bed(Loop(bed.loop_start, loop_end, 1.0, bed.crossfade), total, bed.target_seconds,
-                        ending_start=bed.ending_start)  # fmt: skip
+        try:
+            plan = plan_bed(Loop(bed.loop_start, loop_end, 1.0, bed.crossfade), total, bed.target_seconds,
+                            ending_start=bed.ending_start, curve=bed.curve)  # fmt: skip
+        except ValueError as exc:  # TW-1714: a loop (once aligned) or an ending shorter than the crossfade
+            raise PreconditionFailedError(str(exc), code="BAD_REQUEST") from exc
         short = round(bed.target_seconds - plan.seconds, 3)
         parameters: JsonObject = {**bed.model_dump(mode="json"), "loop_end_used": loop_end, "seam_score": score,
                                   "repeats": plan.repeats, "seconds": plan.seconds, "short_by": short,
+                                  "fade_out": plan.fade_out,
                                   "seams": seam_times(plan)}  # fmt: skip
         seams = ", ".join(f"{t:g}" for t in seam_times(plan)) or "none"
         notes = [f"{plan.repeats} repeats of the loop: {plan.seconds:g} s, {short:g} s short of the target "
                  f"(no stretch); seams at {seams} s of the bed"]  # fmt: skip
+        if plan.fade_out:
+            notes = [f"the music is longer than the target even without repeats: cut at {plan.seconds:g} s with a "
+                     f"{plan.fade_out:g} s fade out"]  # fmt: skip
+        if plan.repeats and loop_end + bed.crossfade > total:
+            notes.append("the file ends less than a crossfade after the loop: the seams fade out what is left")
         if bed.align:
             notes.append(f"loop_end lined up with loop_start: {bed.loop_end:g} -> {loop_end:g} s")
         if score is not None and score < DOUBTFUL_SEAM:
