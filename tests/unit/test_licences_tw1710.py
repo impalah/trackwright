@@ -84,6 +84,7 @@ def test_a_library_clip_carries_its_licence(svc: CubaseService, library: Path) -
     licence = load_provenance(Path(out.render.file)).licence
     assert licence is not None
     assert (licence.title, licence.license, licence.confirmed_by_user) == ("Whoosh", "CC0", None)
+    assert licence.sidecar == str(library / "fx" / "whoosh.wav.toml")
     assert licence.sidecar_sha256 is not None
     assert len(licence.sidecar_sha256) == 64
 

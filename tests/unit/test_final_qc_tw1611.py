@@ -146,6 +146,15 @@ def test_the_report(svc: CubaseService, project: Path) -> None:
     assert "## Listen at" in text
 
 
+def test_a_workspace_without_its_reports_folder(svc: CubaseService, project: Path) -> None:
+    path = episode(project / "Mixdown" / "r.wav", [tone(10, 0.1)])
+    (project / "Trackwright" / "reports").rmdir()
+    with pytest.raises(PreconditionFailedError) as missing:
+        svc.final_qc(str(path), report=True)
+    assert missing.value.code == "NO_WORKSPACE"
+    assert "reports/" in str(missing.value)
+
+
 def test_refusals(fake: FakeCubase, svc: CubaseService, project: Path, tmp_path: Path) -> None:
     path = episode(project / "Mixdown" / "x.wav", [tone(5, 0.1)])
     for kwargs, code in (

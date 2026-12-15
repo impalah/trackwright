@@ -300,6 +300,8 @@ def test_import_refuses_a_misplaced_or_changed_render(
     with pytest.raises(PreconditionFailedError) as changed:
         svc.import_audio("start", track, "40", file=str(render))
     assert changed.value.code == "BAD_RENDER"
+    assert changed.value.details["codes"] == ["RENDER_CHANGED"]
+    assert len(changed.value.details["problems"]) == 1
 
 
 def test_import_without_workspace_permission_is_not_owned(
