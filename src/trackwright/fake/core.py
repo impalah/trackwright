@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import itertools
+import math
 import secrets
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from trackwright.errors import HostError, RequestTimeoutError, StaleSessionError, TrackwrightError
 from trackwright.fake.model import BARS, SECONDS, Obj, Param
@@ -71,6 +72,10 @@ class FakeCore:
         # TW-1616: Cubase binds the automation controls to a new selection a moment later; each entry is the
         # channel title one auto.list still reports before the controls follow the selection
         self.auto_lag: list[str] = []
+        # TW-1702 (F-02): Cubase applies a selection, a cursor move or a locator a moment later; lag() delays the
+        # next changes of a kind by a number of requests (math.inf: they never land)
+        self.lags: dict[str, list[float]] = {}
+        self._landing: list[tuple[list[float], Callable[[], None]]] = []
         self.automation: dict[tuple[int, str], list[tuple[float, float]]] = {}
         self.markers: list[str] = []
         self.last_event_end: str | None = "9. 1. 1.  0"
@@ -267,9 +272,35 @@ class FakeCore:
     def session_id(self) -> str | None:
         return self.session
 
+    def lag(self, kind: Literal["selection", "cursor", "locators"], calls: float = math.inf, *, times: int = 1) -> None:
+        """The next ``times`` changes of ``kind`` land ``calls`` requests later (``math.inf``: never).
+
+        Real Cubase reports a new selection, cursor position or locator through callbacks, a moment after the
+        request (TW-1702); by default the simulator applies them at once.
+        """
+        self.lags.setdefault(kind, []).extend([calls] * times)
+
+    def _land(self, kind: str, apply: Callable[[], None]) -> None:
+        """Apply a change of ``kind`` now, later or never, as :meth:`lag` asked."""
+        delays = self.lags.get(kind)
+        if not delays:
+            apply()
+            return
+        delay = delays.pop(0)
+        if delay != math.inf:
+            self._landing.append(([delay], apply))
+
+    def _tick(self) -> None:
+        for remaining, apply in list(self._landing):
+            remaining[0] -= 1
+            if remaining[0] <= 0:
+                self._landing.remove((remaining, apply))
+                apply()
+
     def call(self, op: str, params: JsonObject | None = None, *, session: str | None = None) -> JsonObject:
         p = dict(params or {})
         self.calls.append((op, p))
+        self._tick()
         if session is not None and op not in SESSIONLESS_OPS and session != self.session:
             raise StaleSessionError(f"expected session {self.session}")
         if not self.online or self.pending_dialog == "file.import_audio":

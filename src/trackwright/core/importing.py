@@ -66,7 +66,7 @@ class ImportMixin(ExportMixin):
         transport = self._transport_id()
         cursor = self._cursor_seconds(transport)
         at = self._seconds_of(transport, position, unit)
-        self._move_cursor_seconds(transport, cursor)
+        self._move_cursor_seconds(transport, cursor, check=False)
         out = ImportOut(phase="start", status="planned", dry_run=dry_run, track=self.track_info(item).name,
                         position=format_seconds(at), file=str(path) if path else None, expected_seconds=expected,
                         since=None)  # fmt: skip

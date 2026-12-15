@@ -40,7 +40,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1702 Verified selection, cursor and locators
 
-- **Status:** pending
+- **Status:** done in code (2026-12-15); verification in Cubase pending (needs the test project). `FakeCubase.lag(kind, calls, times)` delays the next selection, cursor or locator changes (`math.inf`: never); `select_channel` and the new `require_selected` stop with `SELECTION_NOT_APPLIED`; `_move_cursor_seconds` (and the new `_move_cursor_bars`) with `CURSOR_NOT_MOVED`, except where the cursor is only put back or its position is reported (`check=False`); `_set_locator_seconds` and the new `require_locators` with `LOCATOR_NOT_SET`. A single-track delete checks the selection before probing, splitting, selecting and deleting; a range edit checks that the locators enclose the range and are unchanged right before the command. `settle_timeout` stays a constructor argument until TW-1722's `Timing`. Tests in `tests/unit/test_gui_verification_tw1702.py` (the review's probes p05 and p06, a selection changed between split and delete, locators moved before the edit, split, export, `set_position`)
 - **Priority:** 1
 - **Findings:** I-01, I-02, F-02; the `settle_timeout` part of X-04.
 - **Scope:**

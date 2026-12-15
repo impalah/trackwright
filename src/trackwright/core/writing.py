@@ -366,7 +366,7 @@ class WritingMixin(ProjectMixin):
         """Seconds, verified with the Transport's own seconds display (TW-1211): no tempo or meter assumed."""
         transport = self._transport_id()
         if which == "cursor":
-            landed = self._move_cursor_seconds(transport, seconds)
+            landed = self._move_cursor_seconds(transport, seconds, check=False)  # reported as verified
             raw = (self.call("transport.get").get("primary") or {}).get("locator") or {}
             # C-24: the format as Cubase names it (it follows the UI language), not a hard-coded Spanish text
             after = TimePosition(time=str(raw.get("time", "")), format=raw.get("format"))

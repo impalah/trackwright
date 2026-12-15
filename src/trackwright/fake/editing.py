@@ -122,7 +122,8 @@ class FakeEditing(FakeCore):
         if key == "transport.locators_to_selection" and bounds:
             self.transport["cycleLeft"], self.transport["cycleRight"] = (self._bars_at(b) for b in bounds)
         elif key in ("transport.set_left_locator", "transport.set_right_locator"):
-            self.transport["cycleLeft" if "left" in key else "cycleRight"] = self.transport["locator"]
+            field, cursor = ("cycleLeft" if "left" in key else "cycleRight"), self.transport["locator"]
+            self._land("locators", lambda: self.transport.__setitem__(field, cursor))
         else:
             return False
         return True

@@ -26,7 +26,7 @@ class FakeWrites(FakeAutomation):
         param = obj.params.get(tag)
         if param is not None:
             if tag == 4000 and value >= 0.5:
-                self._select(obj.id)
+                self._land("selection", lambda: self._select(obj.id))
             else:
                 param.value = round(value, 6) if param.kind == "continuous" else (1 if value >= 0.5 else 0)
                 if tag in (4101, 4102):

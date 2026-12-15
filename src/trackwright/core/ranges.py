@@ -60,9 +60,7 @@ class RangeMixin(ProjectMixin):
             position = bars_tuple(value)
             if position is None:
                 raise PreconditionFailedError(f"bad position {value!r}: use '9. 1. 1. 0'", code="BAD_TIME")
-            self.call("transport.setTime", {"which": "locator", "display": "primary", "time": format_bars(position)})
-            self.wait_until(self.cursor_bars, lambda now: bars_tuple(now) == position)
-            return self._cursor_seconds(transport)
+            return self._move_cursor_bars(transport, format_bars(position))
         raise PreconditionFailedError("unit must be 'seconds' or 'bars'", code="BAD_REQUEST")
 
     def _span_seconds(self, transport: int, start: str, end: str, unit: str) -> tuple[float, float]:
@@ -244,13 +242,14 @@ class RangeMixin(ProjectMixin):
             for cut in (start, end):
                 self._clear_selection()
                 self._move_cursor_seconds(transport, cut)
+                self.require_selected(channel)  # TW-1702: the split acts on the selected track
                 if self._performable("edit.select_events_under_cursor"):
                     self._range_cmd("edit.select_events_under_cursor")
                     if self._performable("edit.split_at_cursor"):
                         self._range_cmd("edit.split_at_cursor")
                         steps += 1
             for _ in range(MAX_ROUNDS):
-                deleted = self._delete_round(transport, start, end)
+                deleted = self._delete_round(transport, start, end, channel)
                 steps += deleted
                 if not deleted:
                     break
@@ -270,8 +269,13 @@ class RangeMixin(ProjectMixin):
         if steps > 1:
             out.notes.append(f"undoing it in Cubase takes {steps} Undo steps")
 
-    def _delete_round(self, transport: int, start: float, end: float) -> int:
-        """Delete every event piece found between consecutive edges inside the range; return how many."""
+    def _delete_round(self, transport: int, start: float, end: float, channel: int) -> int:
+        """Delete every event piece found between consecutive edges inside the range; return how many.
+
+        The selected track is checked before probing and before each selection and deletion (TW-1702, I-01):
+        these commands act on whatever track Cubase has selected.
+        """
+        self.require_selected(channel)
         edges, _ = self.probe_edges(transport, start, until=end)
         points = [start, *(e for e in edges if e < end - SECONDS_TOLERANCE), end]
         deleted = 0
@@ -280,6 +284,7 @@ class RangeMixin(ProjectMixin):
                 continue
             self._clear_selection()
             self._move_cursor_seconds(transport, (a + b) / 2)
+            self.require_selected(channel)
             if not self._performable("edit.select_events_under_cursor"):
                 continue
             self._range_cmd("edit.select_events_under_cursor")
@@ -294,6 +299,7 @@ class RangeMixin(ProjectMixin):
             # cursor" preference that changes the selection (verified, TW-1212): select the piece again.
             self._clear_selection()
             self._move_cursor_seconds(transport, (a + b) / 2)
+            self.require_selected(channel)  # TW-1702 (I-01): never delete on another track
             self._range_cmd("edit.select_events_under_cursor")
             if self._performable("edit.delete"):
                 self._range_cmd("edit.delete")
@@ -322,11 +328,18 @@ class RangeMixin(ProjectMixin):
             left = self._set_locator_seconds(transport, "left", start)
             right = self._set_locator_seconds(transport, "right", end)
             out.locators = [left, right]
+            left_pos, right_pos = bars_tuple(left), bars_tuple(right)
+            if left_pos is None or right_pos is None or left_pos >= right_pos:
+                raise PreconditionFailedError(
+                    f"the locators {left!r} and {right!r} do not enclose the range; nothing was edited",
+                    code="LOCATOR_NOT_SET",
+                )
             # A leftover object selection must not be what the edit acts on (TW-1401).
             self._clear_selection()
             self._range_cmd("tool.range")
             self._range_cmd("edit.select_in_loop")
             key = ACTION_KEYS[out.action]
+            self.require_locators(left, right)  # TW-1702 (I-02): the range is still the one checked above
             if not self._performable(key):
                 raise PreconditionFailedError(
                     "Cubase did not create the range selection (is the project window in front?)",
@@ -357,7 +370,7 @@ class RangeMixin(ProjectMixin):
             if bars_tuple(time) is not None:
                 self.call("transport.setTime", {"which": field, "display": "primary", "time": time})
         with contextlib.suppress(TrackwrightError):  # the project may now be shorter than the old cursor
-            self._move_cursor_seconds(transport, cursor)
+            self._move_cursor_seconds(transport, cursor, check=False)
         if isinstance(selected, int) and selected >= 0:
             with contextlib.suppress(TrackwrightError):
                 self.select_channel(selected)

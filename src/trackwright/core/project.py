@@ -14,8 +14,8 @@ from typing import Literal
 from trackwright.core.base import MIXER, ServiceBase, operation
 from trackwright.core.models import Metronome, ProjectOut, Roll, Signature, Span
 from trackwright.core.tags import Transport
-from trackwright.core.timefmt import SECONDS_TOLERANCE, format_seconds, parse_seconds
-from trackwright.errors import TrackwrightError, UnavailableError
+from trackwright.core.timefmt import SECONDS_TOLERANCE, bars_tuple, format_seconds, parse_seconds
+from trackwright.errors import TrackwrightError, UnavailableError, VerificationFailedError
 from trackwright.jsontypes import JsonObject
 
 DEVICE_ROOT_SCAN = 64
@@ -94,12 +94,25 @@ class ProjectMixin(ServiceBase):
             raise UnavailableError(f"unexpected cursor time {display!r}")
         return seconds
 
-    def _move_cursor_seconds(self, transport: int, seconds: float) -> float:
-        """Put the cursor at ``seconds`` through the seconds display (verified) and return where it landed."""
+    def _move_cursor_seconds(self, transport: int, seconds: float, *, check: bool = True) -> float:
+        """Put the cursor at ``seconds`` through the seconds display (verified) and return where it landed.
+
+        TW-1702 (I-02): with ``check`` (the default) a cursor that has not arrived by the settle timeout stops
+        the tool with ``CURSOR_NOT_MOVED``; anything done at the cursor would happen elsewhere. Only moves
+        that put the cursor back, or that report where it landed, pass ``check=False``.
+        """
         self.call("transport.setTime", {"which": "locator", "display": "secondary", "time": format_seconds(seconds)})
-        return self.wait_until(
+        landed = self.wait_until(
             lambda: self._cursor_seconds(transport), lambda now: abs(now - seconds) <= SECONDS_TOLERANCE
         )
+        if check and abs(landed - seconds) > SECONDS_TOLERANCE:
+            raise VerificationFailedError(
+                f"Cubase did not move the cursor to {format_seconds(seconds)} in time (it is at "
+                f"{format_seconds(landed)}); nothing was done there",
+                code="CURSOR_NOT_MOVED",
+                details={"requested": format_seconds(seconds), "cursor": format_seconds(landed)},
+            )
+        return landed
 
     def _set_locator_seconds(self, transport: int, which: str, seconds: float) -> str:
         """Set the left or right locator at ``seconds``: cursor there, then Set Left/Right Locator.
@@ -116,7 +129,39 @@ class ProjectMixin(ServiceBase):
             raw = (self.call("transport.get").get("primary") or {}).get(field) or {}
             return str(raw.get("time", ""))
 
-        return self.wait_until(read, lambda now: now == target)
+        landed = self.wait_until(read, lambda now: now == target)
+        if not target or landed != target:  # TW-1702 (I-02): a locator elsewhere would edit the wrong range
+            raise VerificationFailedError(
+                f"Cubase did not set the {which} locator at {format_seconds(seconds)} in time",
+                code="LOCATOR_NOT_SET",
+                details={"requested": target, "locator": landed},
+            )
+        return landed
+
+    def _move_cursor_bars(self, transport: int, bars: str) -> float:
+        """Put the cursor at a bar position (primary display) and return it in seconds; ``CURSOR_NOT_MOVED``
+        when it has not arrived by the settle timeout (TW-1702)."""
+        target = bars_tuple(bars)
+        self.call("transport.setTime", {"which": "locator", "display": "primary", "time": bars})
+        landed = self.wait_until(self.cursor_bars, lambda now: bars_tuple(now) == target)
+        if target is None or bars_tuple(landed) != target:
+            raise VerificationFailedError(
+                f"Cubase did not move the cursor to {bars!r} in time; nothing was done there",
+                code="CURSOR_NOT_MOVED",
+                details={"requested": bars, "cursor": landed},
+            )
+        return self._cursor_seconds(transport)
+
+    def require_locators(self, left: str, right: str) -> None:
+        """Stop with ``LOCATOR_NOT_SET`` unless the locators are exactly ``left`` and ``right`` now."""
+        primary = self.call("transport.get").get("primary") or {}
+        now = [str((primary.get(f) or {}).get("time", "")) for f in ("cycleLeft", "cycleRight")]
+        if now != [left, right]:
+            raise VerificationFailedError(
+                "the locators moved before the edit; nothing was edited",
+                code="LOCATOR_NOT_SET",
+                details={"expected": [left, right], "locators": now},
+            )
 
     def current_signature(self) -> Signature | None:
         """The time signature at the cursor, or ``None`` when Cubase does not report it."""

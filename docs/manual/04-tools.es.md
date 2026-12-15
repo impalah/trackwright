@@ -71,6 +71,7 @@ Los errores llegan como error de herramienta, con el formato `CÓDIGO: mensaje |
 | `TRACK_NOT_FOUND`, `TRACK_AMBIGUOUS`, `NO_SELECTION` | No se puede resolver la pista. |
 | `INVALID_OBJECT` | El objeto ya no existe (por ejemplo, se borró en Cubase). |
 | `CANNOT_PERFORM` | Cubase dice que ahora no se puede ejecutar ese comando. |
+| `SELECTION_NOT_APPLIED`, `CURSOR_NOT_MOVED`, `LOCATOR_NOT_SET` | Cubase no había seleccionado la pista, movido el cursor o puesto el localizador cuando la herramienta lo necesitaba (Cubase aplica estos cambios un momento después, y puede estar ocupado). La herramienta se detuvo **antes** de la edición, la exportación o la importación que dependía de ello; vuelve a ejecutarla. |
 | `PRECONDITION_FAILED` y otros (`SLOT_OCCUPIED`, `NAME_CONFLICT`, `SELECTION_MISMATCH`…) | El estado actual no permite la operación. |
 
 ## Herramientas de lectura

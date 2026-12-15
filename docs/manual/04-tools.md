@@ -71,6 +71,7 @@ Errors arrive as tool errors, in the format `CODE: message | details: {...}`. Th
 | `TRACK_NOT_FOUND`, `TRACK_AMBIGUOUS`, `NO_SELECTION` | The track cannot be resolved. |
 | `INVALID_OBJECT` | The object no longer exists (for example, it was removed in Cubase). |
 | `CANNOT_PERFORM` | Cubase says the command cannot be run right now. |
+| `SELECTION_NOT_APPLIED`, `CURSOR_NOT_MOVED`, `LOCATOR_NOT_SET` | Cubase had not selected the track, moved the cursor or set the locator by the time the tool needed it (Cubase applies these a moment later, and can be busy). The tool stopped **before** the edit, export or import that depended on it; run it again. |
 | `PRECONDITION_FAILED` and others (`SLOT_OCCUPIED`, `NAME_CONFLICT`, `SELECTION_MISMATCH`…) | The current state does not allow the operation. |
 
 ## Read tools

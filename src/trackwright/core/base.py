@@ -22,6 +22,7 @@ from trackwright.errors import (
     RequestTimeoutError,
     StaleSessionError,
     TrackwrightError,
+    VerificationFailedError,
 )
 from trackwright.exports import ExportedFile, ExportInspector
 from trackwright.hostport import HostPort
@@ -278,9 +279,24 @@ class ServiceBase:
 
     # ------------------------------------------------------------------ targets inside a track
     def select_channel(self, channel_id: int) -> None:
-        """Select a mixer channel and wait until Cubase reports it as the base (C-22: one helper for all)."""
+        """Select a mixer channel and wait until Cubase reports it as the base (C-22: one helper for all).
+
+        TW-1702 (I-01): when the selection has not landed by the settle timeout, stop with
+        ``SELECTION_NOT_APPLIED``; a later command would act on the track selected before.
+        """
         self.call("da.param.set", {"id": channel_id, "tag": Channel.SELECTED, "value": 1, **MIXER})
         self.wait_until(lambda: self.call("da.base"), lambda base: base.get("base") == channel_id)
+        self.require_selected(channel_id)
+
+    def require_selected(self, channel_id: int) -> None:
+        """Stop with ``SELECTION_NOT_APPLIED`` unless ``channel_id`` is Cubase's selected channel now."""
+        base = self.call("da.base").get("base")
+        if base != channel_id:
+            raise VerificationFailedError(
+                "Cubase did not select the track in time; nothing was done on it (try again)",
+                code="SELECTION_NOT_APPLIED",
+                details={"requested": channel_id, "selected": base},
+            )
 
     def cursor_bars(self) -> str:
         """The cursor in the primary (bars) display, or ``""`` when Cubase does not report it."""

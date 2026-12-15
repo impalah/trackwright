@@ -121,13 +121,18 @@ class FakeAutomation(FakeEditing):
         if not isinstance(time, str) or not 0 < len(time) <= 32:
             raise HostError("time must be a non-empty string", code="BAD_REQUEST")
         before = self._time(self.transport[which], display)
-        if display == "primary":
-            self.transport[which] = time
-        elif which == "locator":
-            self.transport[which] = self._bars_at(_parse_seconds(time))
-            self._cursor_moved()
-        else:  # verified bug (TW-1211): locators set through the seconds display land elsewhere
-            self.transport[which] = "1. 1. 1.  0"
+        kind = "cursor" if which == "locator" else "locators"
+
+        def apply() -> None:
+            if display == "primary":
+                self.transport[which] = time
+            elif which == "locator":
+                self.transport[which] = self._bars_at(_parse_seconds(time))
+                self._cursor_moved()
+            else:  # verified bug (TW-1211): locators set through the seconds display land elsewhere
+                self.transport[which] = "1. 1. 1.  0"
+
+        self._land(kind, apply)
         return {"which": which, "display": display, "requested": time, "before": before}
 
     def _op_transport_setTempo(self, p: JsonObject) -> JsonObject:  # noqa: N802 - mirrors the op name

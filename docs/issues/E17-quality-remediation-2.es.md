@@ -40,7 +40,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1702 Selección, cursor y localizadores verificados
 
-- **Estado:** pendiente
+- **Estado:** hecho en código (2026-12-15); verificación en Cubase pendiente (necesita el proyecto de prueba). `FakeCubase.lag(kind, calls, times)` retrasa los siguientes cambios de selección, cursor o localizador (`math.inf`: nunca); `select_channel` y el nuevo `require_selected` se detienen con `SELECTION_NOT_APPLIED`; `_move_cursor_seconds` (y el nuevo `_move_cursor_bars`) con `CURSOR_NOT_MOVED`, salvo donde el cursor solo se devuelve o se informa de su posición (`check=False`); `_set_locator_seconds` y el nuevo `require_locators` con `LOCATOR_NOT_SET`. Un borrado de una sola pista comprueba la selección antes de sondear, dividir, seleccionar y borrar; una edición de rango comprueba que los localizadores encierran el rango y no han cambiado justo antes del comando. `settle_timeout` sigue siendo un argumento del constructor hasta el `Timing` de TW-1722. Tests en `tests/unit/test_gui_verification_tw1702.py` (las sondas p05 y p06 de la revisión, una selección cambiada entre la división y el borrado, localizadores movidos antes de la edición, división, exportación, `set_position`)
 - **Prioridad:** 1
 - **Hallazgos:** I-01, I-02, F-02; la parte de `settle_timeout` de X-04.
 - **Alcance:**

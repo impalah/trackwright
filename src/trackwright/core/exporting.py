@@ -51,10 +51,8 @@ class ExportMixin(RangeMixin):
         bounds = []
         for field in ("cycleLeft", "cycleRight"):
             bars = str((primary.get(field) or {}).get("time", ""))
-            self.call("transport.setTime", {"which": "locator", "display": "primary", "time": bars})
-            self.wait_until(self.cursor_bars, bars.__eq__)
-            bounds.append(self._cursor_seconds(transport))
-        self._move_cursor_seconds(transport, cursor)
+            bounds.append(self._move_cursor_bars(transport, bars))
+        self._move_cursor_seconds(transport, cursor, check=False)
         return bounds[0], bounds[1]
 
     def _export_folder(self) -> Path | None:
@@ -151,7 +149,7 @@ class ExportMixin(RangeMixin):
             cursor = self._cursor_seconds(transport)
             self._set_locator_seconds(transport, "left", span[0])  # C-27: converted once, in the plan
             self._set_locator_seconds(transport, "right", span[1])
-            self._move_cursor_seconds(transport, cursor)
+            self._move_cursor_seconds(transport, cursor, check=False)
         if not self._performable("file.export_audio_mixdown"):
             raise TrackwrightError("Cubase cannot open the export dialog now (is another dialog open?)",
                                    code="CANNOT_PERFORM")  # fmt: skip
