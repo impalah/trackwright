@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-**Trackwright** is an independent MCP server for controlling DAWs. The only implementation today is **Cubase** (15.0.20+, verified on Cubase Elements 15.0.30, macOS 27.2 Apple Silicon). Package and executable: `trackwright` (published on PyPI: 0.5.0, tag `v0.5.0`, requires Cubase script 1.6.1; Claude Code plugin in `plugins/claude-code/`; release procedure in `docs/development.md`). License AGPL-3.0-or-later. Author: impalah.
+**Trackwright** is an independent MCP server for controlling DAWs. The only implementation today is **Cubase** (15.0.20+, verified on Cubase Elements 15.0.30, macOS 27.2 Apple Silicon). Package and executable: `trackwright` (latest release 0.5.1 (tag `v0.5.1`, published on PyPI by the user), requires Cubase script 1.6.3; Claude Code plugin in `plugins/claude-code/`; release procedure in `docs/development.md`). License AGPL-3.0-or-later. Author: impalah.
 
 Chain: `MCP client ──stdio──► trackwright serve ──Unix socket──► trackwright bridge ──virtual MIDI (SysEx "TW")──► Cubase MIDI Remote script (Trackwright_Bridge.js)`.
 

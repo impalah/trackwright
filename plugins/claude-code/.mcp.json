@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "${TRACKWRIGHT_FROM:-trackwright==0.5.0}",
+        "${TRACKWRIGHT_FROM:-trackwright==0.5.1}",
         "trackwright",
         "serve"
       ]

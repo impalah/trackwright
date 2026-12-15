@@ -2,7 +2,7 @@
 
 **English** · [Español](CHANGELOG.es.md)
 
-## Unreleased
+## 0.5.1 — 2026-12-15
 
 Podcast production skills (epic E16: 13 new tools and nine new skills) and the second quality remediation (epic E17, TW-1701 to TW-1724). The server now has **49 tools**. The Cubase script goes from **1.6.1** to **1.6.3** (1.6.2 in TW-1705, 1.6.3 in TW-1722), so it must be reinstalled (`trackwright setup` or `trackwright script install --apply`) and Cubase restarted. Neither script version has been checked in Cubase yet.
 

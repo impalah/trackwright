@@ -4,7 +4,7 @@
 
 Skills de productor para Cubase, sobre el servidor MCP [Trackwright](../../README.es.md). El plugin arranca el servidor por sí mismo (`uvx trackwright==<versión> serve`), así que el servidor y las skills siempre van en versiones que encajan.
 
-> **Desde Trackwright 0.5.0.** Skills: `podcast-silence-trim` y `noise-gate`; ver el [manual del plugin](../../docs/manual/06-claude-code-plugin.es.md).
+> **Desde Trackwright 0.5.0:** `podcast-silence-trim` y `noise-gate`. **Desde la 0.5.1:** `podcast-session-audit`, `podcast-dialogue-leveling`, `podcast-final-qc`, `podcast-delivery`, `podcast-music-ducking`, `podcast-music-bed`, `podcast-section-transitions`, `podcast-sound-effects` y `podcast-voice-cleanup`; ver el [manual del plugin](../../docs/manual/06-claude-code-plugin.es.md).
 
 ## Instalación
 
