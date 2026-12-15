@@ -47,6 +47,8 @@ class Param:
     value: float
     text: str | None = None
     automatable: bool = False
+    edit_lock: bool = False
+    """TW-1719 (F-04): the script refuses to write an edit-locked parameter; tests set this to reach that path."""
 
 
 @dataclass

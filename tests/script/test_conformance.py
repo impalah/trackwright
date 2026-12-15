@@ -8,7 +8,7 @@ types), error codes and clamping, not by values (the two in-memory projects diff
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -33,7 +33,19 @@ def pair() -> Iterator[tuple[Harness, FakeCubase, JsonObject]]:
     fake = FakeCubase()
     fake.call("hello")
     ids = harness.step(state=True)["state"]["ids"]
-    yield harness, fake, {"script": ids["audio"], "fake": fake.channel_by_title("POC-TEST").id}
+    audio = fake.channel_by_title("POC-TEST").id
+
+    def first_insert_slot(children: Callable[[int], JsonObject], channel: int) -> int:
+        inserts = next(i["id"] for i in children(channel)["items"] if i["type"] == "Inserts")
+        return int(children(inserts)["items"][0]["id"])
+
+    slots = {
+        "script": first_insert_slot(
+            lambda i: harness.call("da.children", {"id": i, "scope": "mixer"})["r"], ids["audio"]
+        ),
+        "fake": first_insert_slot(lambda i: fake.call("da.children", {"id": i, "scope": "mixer"}), audio),
+    }
+    yield harness, fake, {"script": ids["audio"], "fake": audio, "slots": slots}
     harness.close()
 
 
@@ -63,8 +75,12 @@ def differences(script: Any, fake: Any, path: str = "") -> list[str]:
 
 def both(pair: tuple[Harness, FakeCubase, JsonObject], op: str, params: JsonObject) -> tuple[JsonObject, JsonObject]:
     harness, fake, ids = pair
-    script_params = {k: ids["script"] if v == "AUDIO" else v for k, v in params.items()}
-    fake_params = {k: ids["fake"] if v == "AUDIO" else v for k, v in params.items()}
+
+    def bind(side: str) -> JsonObject:
+        named = {"AUDIO": ids[side], "SLOT": ids["slots"][side]}
+        return {k: named[v] if isinstance(v, str) and v in named else v for k, v in params.items()}
+
+    script_params, fake_params = bind("script"), bind("fake")
     answer = harness.call(op, script_params)
     script = answer["r"] if answer["ok"] else {"error": answer["err"]["code"]}
     try:
@@ -92,6 +108,25 @@ OPERATIONS: list[tuple[str, JsonObject]] = [
     ("da.param.set", {"id": "AUDIO", "tag": 1027, "value": 1, "scope": "mixer"}),
     ("da.param.set", {"id": "AUDIO", "tag": 1027, "value": 0, "scope": "mixer"}),
     ("cmd.canPerform", {"key": "edit.undo"}),
+    # TW-1719 (F-01): the writes and the reads the first set left out, in an order that keeps both projects
+    # comparable (the plug-in goes into an empty slot only after the slot has been listed).
+    ("ping", {"echo": "x"}),
+    ("events", {}),
+    ("da.convert", {"id": "AUDIO", "tag": 1025, "process": 0.5, "scope": "mixer"}),
+    ("da.convert", {"id": "AUDIO", "tag": 1025, "plain": 0, "scope": "mixer"}),
+    ("da.param.setDisplay", {"id": "AUDIO", "tag": 1024, "value": "POC-TEST", "scope": "mixer"}),
+    ("pm.collections", {"slot": "SLOT", "scope": "mixer"}),
+    ("pm.entries", {"slot": "SLOT", "collection": 0, "limit": 2, "scope": "mixer"}),
+    ("pm.entries", {"slot": "SLOT", "collection": 0, "filter": "eq", "scope": "mixer"}),
+    ("pm.set", {"slot": "SLOT", "uid": "946051208E29496E804F64A825C8A047", "scope": "mixer"}),
+    ("sel.step", {"direction": "next"}),
+    ("sel.step", {"direction": "prev"}),
+    ("transport.setTime", {"which": "locator", "display": "primary", "time": "2. 1. 1.  0"}),
+    ("transport.setTempo", {"bpm": 120}),
+    ("auto.control", {"key": "volume"}),
+    ("auto.control", {"key": "pan", "touch": False}),
+    ("cmd.run", {"key": "transport.start"}),
+    ("cmd.run", {"key": "transport.stop"}),
 ]
 
 
@@ -108,6 +143,22 @@ def test_same_shape(pair: tuple[Harness, FakeCubase, JsonObject], op: str, param
         ("da.param.get", {"id": 999999, "tag": 1027, "scope": "mixer"}),
         ("da.channels", {"scope": "mixer", "tags": list(range(1000, 1017))}),
         ("nope.op", {}),
+        # TW-1719 (F-01)
+        ("da.param.setDisplay", {"id": "AUDIO", "tag": 1024, "value": 3, "scope": "mixer"}),
+        ("da.param.setDisplay", {"id": 999999, "tag": 1024, "value": 3, "scope": "mixer"}),
+        ("da.param.setDisplay", {"id": "AUDIO", "tag": 1024, "value": "x", "expectTitle": "nope", "scope": "mixer"}),
+        # pm.entries with a collection out of range is left to Cubase's getPluginCollectionByIndex, which the Node
+        # harness does not model (it ignores the index) and which has not been observed: not compared here.
+        ("pm.set", {"slot": "SLOT", "uid": "", "scope": "mixer"}),
+        ("pm.set", {"slot": "SLOT", "uid": "5B38F28281144FFE80285FF7CCF20483", "scope": "mixer"}),  # now taken
+        ("sel.step", {"direction": "up"}),
+        ("transport.setTime", {"which": "x", "time": "1. 1. 1.  0"}),
+        ("transport.setTime", {"which": "locator", "display": "x", "time": "1. 1. 1.  0"}),
+        ("transport.setTime", {"which": "locator", "display": "primary", "time": ""}),
+        ("transport.setTempo", {"bpm": 5}),
+        ("auto.control", {"key": "nope"}),
+        ("auto.control", {"key": "pan", "value": 3}),
+        ("cmd.run", {"key": "nope"}),
     ],
 )
 def test_same_errors(pair: tuple[Harness, FakeCubase, JsonObject], op: str, params: JsonObject) -> None:
@@ -150,3 +201,12 @@ def test_every_operation_has_a_simulator_handler() -> None:
     fake = FakeCubase()
     missing = [op for op in sorted(ALL_OPS) if not hasattr(fake, "_op_" + op.replace(".", "_"))]
     assert missing == []
+
+
+def test_the_write_guard_reports_the_scope_base(pair: tuple[Harness, FakeCubase, JsonObject]) -> None:
+    """TW-1719 (F-03): a write in the mixer scope reports the mixer as its base, in both."""
+    harness, fake, _ = pair
+    mixer = harness.step(state=True)["state"]["ids"]["mixer"]
+    script, simulated = both(pair, "da.param.set", {"id": "AUDIO", "tag": 1027, "value": 0, "scope": "mixer"})
+    assert script["guard"]["base"] == mixer
+    assert simulated["guard"]["base"] == fake.mixer.id

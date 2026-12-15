@@ -98,7 +98,7 @@ tests/
 
 `FakeCubase` reproduces the behaviors verified in the POC. A test that passes against the simulator proves **nothing** about real Cubase: that is what the integration tests are for.
 
-`tests/script/test_conformance.py` keeps the simulator honest: it sends the same operations to the real script (under Node) and to `FakeCubase` and compares the answers by structure, error codes and clamping, plus the lists copied between both sides (automation keys, default channel tags, one simulator handler per operation). When a test needs Cubase to behave differently, use `fake.override(op, handler)` instead of replacing private methods.
+`tests/script/test_conformance.py` keeps the simulator honest: it sends the same operations to the real script (under Node) and to `FakeCubase` and compares the answers by structure, error codes and clamping, for every operation, reads and writes (TW-1719), plus the lists copied between both sides (automation keys, default channel tags, one simulator handler per operation). The Node harness is itself a model of Cubase: a case whose answer depends on what Cubase's API returns where nothing was observed (a plug-in collection out of range) is left out rather than compared. When a test needs Cubase to behave differently, use `fake.override(op, handler)` instead of replacing private methods; an edit-locked parameter is `Param(edit_lock=True)`.
 
 ## Integration tests
 

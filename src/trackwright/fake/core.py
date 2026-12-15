@@ -401,14 +401,15 @@ class FakeCore:
             "units": "",
             "valueType": param.kind,
             "automatable": param.automatable,
-            "editLock": False,
+            "editLock": param.edit_lock,
             "defaultProcess": -1,
             "plain": plain,
         }
 
-    def _guard(self, _p: JsonObject) -> JsonObject:
-        """Like the script since 1.6.0: only the base object, no subtree path or caller precondition."""
-        base = self.selected
+    def _guard(self, p: JsonObject) -> JsonObject:
+        """Like the script since 1.6.0: only the base object, no subtree path or caller precondition. The base is
+        that of the DirectAccess scope, as in the script: the mixer for ``scope="mixer"`` (TW-1719, F-03)."""
+        base = self._base(p)
         channel = self.objects.get(base) if base >= 0 else None
         return {"base": base, "baseTitle": channel.title if channel else None}
 

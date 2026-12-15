@@ -23,6 +23,8 @@ class FakeWrites(FakeAutomation):
             raise HostError(
                 f'parameter title is "{before["title"]}", expected "{expected}"', code="PRECONDITION_FAILED"
             )
+        if before["editLock"] is True:
+            raise HostError("parameter is edit-locked", code="PRECONDITION_FAILED")
         param = obj.params.get(tag)
         if param is not None:
             if tag == 4000 and value >= 0.5:
@@ -35,13 +37,20 @@ class FakeWrites(FakeAutomation):
         return {"guard": guard, "before": before, "after": self._describe_param(obj, tag), "requested": value}
 
     def _op_da_param_setDisplay(self, p: JsonObject) -> JsonObject:  # noqa: N802 - mirrors the op name
-        obj = self._live(int(self._num(p, "id")))
-        tag = int(self._num(p, "tag"))
+        oid, tag = int(self._num(p, "id")), int(self._num(p, "tag"))
         text = p.get("value")
-        if not isinstance(text, str):
+        if not isinstance(text, str):  # checked before the object, as in the script (TW-1719)
             raise HostError("value must be a string", code="BAD_REQUEST")
+        obj = self._live(oid)
         guard = self._guard(p)
         before = self._describe_param(obj, tag)
+        expected = p.get("expectTitle")
+        if isinstance(expected, str) and before["title"] != expected:  # TW-1719: as the script
+            raise HostError(
+                f'parameter title is "{before["title"]}", expected "{expected}"', code="PRECONDITION_FAILED"
+            )
+        if before["editLock"] is True:
+            raise HostError("parameter is edit-locked", code="PRECONDITION_FAILED")
         param = obj.params.get(tag)
         if param is not None and param.kind == "text":  # verified: routing ignores display writes
             param.text = text

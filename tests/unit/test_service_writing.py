@@ -7,6 +7,7 @@ import pytest
 from trackwright.core.service import CubaseService
 from trackwright.core.timefmt import bars_tuple, format_bars
 from trackwright.errors import (
+    HostError,
     NotFoundError,
     PolicyError,
     PreconditionFailedError,
@@ -309,3 +310,22 @@ def test_step_that_does_not_move_is_not_verified(service: CubaseService, fake: F
     out = service.select_track(step="next")
     assert out.selected_before == out.selected_after
     assert out.verified is False
+
+
+def test_an_edit_locked_parameter_is_refused(service: CubaseService, fake: FakeCubase) -> None:
+    """TW-1719 (F-04): the service refuses an edit-locked parameter before writing (``PARAM_LOCKED``), and the
+    script would refuse it too; the simulator can now report the lock, so both refusals are reached (neither has
+    been seen live: no edit-locked parameter has turned up in Cubase)."""
+    channel = fake.channel_by_title("POC-TEST")
+    channel.params[1025].edit_lock = True
+    before = channel.params[1025].value
+    assert service.get_parameter("POC-TEST", "channel", 1025).parameter.edit_locked is True
+    with pytest.raises(PreconditionFailedError) as locked:
+        service.set_parameter("POC-TEST", "channel", 1025, 0.5, dry_run=False)
+    assert locked.value.code == "PARAM_LOCKED"
+    assert channel.params[1025].value == before
+    for op, value in (("da.param.set", 0.5), ("da.param.setDisplay", "-6")):
+        with pytest.raises(HostError) as host:
+            fake.call(op, {"id": channel.id, "tag": 1025, "value": value})
+        assert host.value.code == "PRECONDITION_FAILED", op
+    assert channel.params[1025].value == before
