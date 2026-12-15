@@ -12,6 +12,8 @@ from trackwright.fake.timeline import (
 from trackwright.fake.writes import FakeWrites
 from trackwright.jsontypes import JsonObject
 
+EVENTS_PAGE = 120  # as the script's (TW-1722)
+
 
 class FakeCubase(FakeWrites):
     """The simulated Cubase: core state and helpers, editing model, automation, writes and reads (TW-1414).
@@ -81,9 +83,20 @@ class FakeCubase(FakeWrites):
         }
         return {"capabilities": caps, "host": self._host()}
 
-    def _op_events(self, _p: JsonObject) -> JsonObject:
-        events, self.events = self.events, []
-        return {"events": events, "dropped": 0, "lastSeq": self.event_seq, "idleTicks": 0, "ms": 0}
+    def _op_events(self, p: JsonObject) -> JsonObject:
+        since = p.get("since")
+        if isinstance(since, (int, float)) and not isinstance(since, bool):  # TW-1722: by sequence, nothing removed
+            first = self.event_seq - len(self.events) + 1
+            start = 0 if since > self.event_seq else int(since)  # beyond the counter: the script was reloaded
+            dropped = first - 1 - start if 0 <= start < first - 1 else 0
+            kept = [e for e in self.events if int(str(e["n"])) > start]
+            limit = p.get("limit")
+            size = int(limit) if isinstance(limit, (int, float)) and 1 <= limit < EVENTS_PAGE else EVENTS_PAGE
+            return {"events": kept[:size], "dropped": dropped, "more": len(kept) > size, "lastSeq": self.event_seq,
+                    "idleTicks": 0, "ms": 0}  # fmt: skip
+        events, self.events = self.events, []  # without "since": hand over and forget, as before
+        dropped, self.events_dropped = self.events_dropped, 0
+        return {"events": events, "dropped": dropped, "lastSeq": self.event_seq, "idleTicks": 0, "ms": 0}
 
     def _op_transport_get(self, _p: JsonObject) -> JsonObject:
         if self.playing:  # verified: the cursor position is reported while playing

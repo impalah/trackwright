@@ -117,3 +117,19 @@ def test_install_refuses_a_file_that_is_not_a_script(tmp_path: Path) -> None:
     with pytest.raises(PreconditionFailedError) as caught:
         install_script(tmp_path / "bridge", apply=False, source=tmp_path / "missing.js")
     assert caught.value.code == "PRECONDITION_FAILED"
+
+
+@pytest.mark.parametrize("failing", ["chmod", "replace"])
+def test_a_failed_install_leaves_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    """TW-1722 (I-12): the ``.tw-*.js`` file was left in Cubase's script folder when chmod or replace failed."""
+    target = tmp_path / "Local" / "trackwright" / "bridge"
+
+    def broken(self: Path, *args: object) -> None:
+        raise PermissionError(f"{failing} refused")
+
+    monkeypatch.setattr(Path, failing, broken)
+    with pytest.raises(PermissionError):
+        install_script(target, apply=True)
+    assert list(target.iterdir()) == []

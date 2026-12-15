@@ -5,11 +5,13 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from loguru import logger
 
 from tests.support import ScriptedTransport
+from trackwright import config
 from trackwright.fake import FakeCubase
 
 
@@ -49,6 +51,9 @@ def _isolated_config(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("TRACKWRIGHT_CONFIG", raising=False)
     monkeypatch.setenv("TMPDIR", str(tmp_path_factory.mktemp("tmp")))
+    # TW-1722: on macOS the socket folder no longer follows $TMPDIR; in tests it still does, so no test reaches
+    # the real bridge's folder
+    monkeypatch.setattr(config, "user_temp_dir", lambda: Path(os.environ["TMPDIR"]))
 
 
 @pytest.fixture(autouse=True)

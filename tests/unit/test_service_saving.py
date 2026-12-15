@@ -8,6 +8,7 @@ import pytest
 
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
+from trackwright.core.timing import Timing
 from trackwright.errors import PolicyError
 from trackwright.fake import FakeCubase, FakeExports, FakeLauncher
 
@@ -21,7 +22,9 @@ def exports() -> FakeExports:
 
 
 def saver(fake: FakeCubase, exports: FakeExports, *, save: bool = True, launcher: bool = True) -> CubaseService:
-    return CubaseService(fake, WritePolicy(enabled=True, save=save), sleep=lambda _s: None, settle_timeout=0.0,
+    # the simulator writes the project file at once: no waiting for one that never comes
+    return CubaseService(fake, WritePolicy(enabled=True, save=save), sleep=lambda _s: None,
+                         timing=Timing(settle=0.0, save_wait=0.0),
                          launcher=FakeLauncher(fake) if launcher else None, exports=exports)  # type: ignore[arg-type]  # fmt: skip
 
 
@@ -48,9 +51,6 @@ def test_save_is_verified_by_the_file_date(fake: FakeCubase, exports: FakeExport
 
 
 def test_new_version_needs_a_new_file(fake: FakeCubase, exports: FakeExports, monkeypatch: pytest.MonkeyPatch) -> None:
-    from trackwright.core import saving
-
-    monkeypatch.setattr(saving, "SAVE_WAIT_SECONDS", 0.0)
     original = fake._apply_command
 
     def rewrite_old_only(key: str) -> None:  # an old file touched is not a new version

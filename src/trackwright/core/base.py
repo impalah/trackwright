@@ -8,7 +8,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Concatenate, Protocol, TypeVar
 
@@ -19,6 +19,7 @@ from trackwright.core.models import ParameterInfo, TrackInfo, Value
 from trackwright.core.policy import WritePolicy
 from trackwright.core.refs import ObjectRef, TrackSelector
 from trackwright.core.tags import CHANNEL_TAGS, Channel
+from trackwright.core.timing import Timing
 from trackwright.errors import (
     NotFoundError,
     PreconditionFailedError,
@@ -183,7 +184,8 @@ class ServiceBase:
         policy: WritePolicy,
         *,
         sleep: Callable[[float], None] = time.sleep,
-        settle_timeout: float = 1.0,
+        settle_timeout: float | None = None,
+        timing: Timing | None = None,
         launcher: AppLauncher | None = None,
         exports: ExportFinder | None = None,
         shows_dir: Path | None = None,
@@ -198,7 +200,9 @@ class ServiceBase:
         self.exports: ExportFinder = exports if exports is not None else ExportInspector()
         self.policy = policy
         self._sleep = sleep
-        self._settle_timeout = settle_timeout
+        # TW-1722 (X-04): every wait in one place; settle_timeout is a shortcut for timing.settle
+        timing = timing or Timing()
+        self.timing = timing if settle_timeout is None else replace(timing, settle=settle_timeout)
         self._local = threading.local()
         self._import_baselines: dict[float, tuple[str, list[float]]] = {}  # TW-1403: edges before an import, by uid
         # TW-1605: solo changes made by an export's start phase, undone by its confirm or cancel phase; every start
@@ -206,6 +210,8 @@ class ServiceBase:
         self._export_solo: dict[float, list[SoloChange]] = {}
         self._speech_memo: dict[tuple[str, int, int], SpeechActivity] = {}  # TW-1615: the voice's regions, one version
         self._speech_lock = threading.Lock()  # TW-1703 (D-19): tools run in several threads
+        self._event_cursor: tuple[str | None, int] | None = None  # TW-1722: (script session, last event read)
+        self._events_lock = threading.Lock()
 
     # ------------------------------------------------------------------ host access
     @contextmanager
@@ -313,7 +319,7 @@ class ServiceBase:
 
     def wait_until(self, read: Callable[[], T], done: Callable[[T], bool]) -> T:
         """Re-read until ``done`` or the settle timeout (values that arrive through callbacks lag a little)."""
-        deadline = time.monotonic() + self._settle_timeout
+        deadline = time.monotonic() + self.timing.settle
         value = read()
         while not done(value) and time.monotonic() < deadline:
             self._sleep(0.1)

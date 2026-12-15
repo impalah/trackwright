@@ -304,7 +304,8 @@ def build_server(service: CubaseService) -> MCPServer:  # noqa: PLR0915  (one re
 
     @server.tool(
         annotations=DESTRUCTIVE,
-        description="Remove the selected track. expect_selected must match the current selection exactly.",
+        description="Remove the selected track. expect_selected must match the current selection exactly. A selected "
+        "folder or marker track cannot be seen and would be removed too: confirm with the user after the dry run.",
     )
     async def cubase_remove_selected_track(expect_selected: TrackArg, dry_run: DryRunArg = True) -> CommandOut:
         return await run(lambda: service.remove_selected_track(expect_selected, dry_run=dry_run))

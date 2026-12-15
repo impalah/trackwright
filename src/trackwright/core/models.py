@@ -175,6 +175,7 @@ class ChangeEvent(_Out):
 class ChangesOut(_Out):
     events: list[ChangeEvent]
     dropped: int
+    more: bool = Field(default=False, description="more events are waiting: call again (script 1.6.3+)")
     unchecked: int = Field(description="events whose object was not looked up (only the first 20 objects are)")
     advice: str
 

@@ -80,9 +80,15 @@ def install_script(install_dir: Path, *, apply: bool, source: Path = SCRIPT_PATH
     install_dir.mkdir(parents=True, exist_ok=True)
     # I-12: write a temporary file next to it and rename it, so Cubase never reads a half-written script
     # and a symlink created in between is replaced, not followed.
-    with tempfile.NamedTemporaryFile(dir=install_dir, prefix=".tw-", suffix=".js", delete=False) as tmp:
-        tmp.write(source.read_bytes())
-    Path(tmp.name).chmod(0o644)  # a temporary file is 0600; a script is readable like any document
-    Path(tmp.name).replace(status.destination)
+    tmp = tempfile.NamedTemporaryFile(dir=install_dir, prefix=".tw-", suffix=".js", delete=False)  # noqa: SIM115
+    written = Path(tmp.name)
+    try:
+        with tmp:
+            tmp.write(source.read_bytes())
+        written.chmod(0o644)  # a temporary file is 0600; a script is readable like any document
+        written.replace(status.destination)
+    except BaseException:  # TW-1722 (I-12): never leave a .tw-*.js behind in Cubase's script folder
+        written.unlink(missing_ok=True)
+        raise
     logger.info("installed {} {} at {}", SCRIPT_NAME, _version_of(source), status.destination)
     return script_status(install_dir, source), True

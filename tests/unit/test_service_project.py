@@ -3,6 +3,8 @@ used by the automation tools."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from trackwright.config import CubaseConfig
@@ -116,12 +118,20 @@ def test_unknown_signature_assumes_common_time(service: CubaseService, fake: Fak
 
 
 # ---------------------------------------------------------------- project folders (lsof)
-def test_project_folders_from_open_audio_files() -> None:
+def test_project_folders_from_open_audio_files(tmp_path: Path) -> None:
+    """Folders whose Audio/ files Cubase keeps open, with a .cpr beside them; a sound library kept in a folder
+    called Audio is not a project (TW-1722, I-14)."""
+    for name in ("A", "B"):
+        (tmp_path / name / "Audio").mkdir(parents=True)
+        (tmp_path / name / f"{name}.cpr").write_bytes(b"")
+    (tmp_path / "Library" / "Audio").mkdir(parents=True)  # sounds, no project
+    root = str(tmp_path)
     outputs = {
         ("/usr/bin/pgrep", "-x", "Cubase 15"): "123\n",
-        ("/usr/sbin/lsof", "-p", "123", "-Fn"): "p123\nn/Library/Audio/Plug-Ins/x.vst3\nn/Vol/Songs/A/Audio/take1.wav\n"
-        "n/Vol/Songs/A/Audio/take2.wav\nn/Vol/Songs/B/Audio/x.wav\nf12\n",
+        ("/usr/sbin/lsof", "-p", "123", "-Fn"): f"p123\nn/Library/Audio/Plug-Ins/x.vst3\nn{root}/A/Audio/take1.wav\n"
+        f"n{root}/A/Audio/take2.wav\nn{root}/Library/Audio/whoosh.wav\nn{root}/B/Audio/x.wav\n"
+        f"n{root}/Gone/Audio/y.wav\nf12\n",
     }
     launcher = CubaseLauncher(CubaseConfig(), run=lambda _a: 0, output=lambda argv: outputs[tuple(argv)])
-    assert launcher.project_folders() == ["/Vol/Songs/A", "/Vol/Songs/B"]
+    assert launcher.project_folders() == [f"{root}/A", f"{root}/B"]
     assert CubaseLauncher(CubaseConfig(), output=lambda _a: "").project_folders() == []

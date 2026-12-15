@@ -17,7 +17,6 @@ from trackwright.core.models import ProjectFileOut, SaveOut
 from trackwright.exports import PROJECT_SUFFIXES, ExportedFile
 
 SAVE_KEYS = {"save": "file.save", "new_version": "file.save_new_version"}
-SAVE_WAIT_SECONDS = 10.0
 EFFECTS = {
     "save": "overwrites the project file Cubase has open with the current state",
     "new_version": "writes a new numbered project file (<name>-NN.cpr); Cubase then works on that file",
@@ -51,7 +50,7 @@ class SavingMixin(ServiceBase):
             out.instructions = "the save was requested but cannot be verified: check in Cubase that it was saved"
             return out
         names_before = {Path(f.path).name for f in before}
-        deadline = time.monotonic() + SAVE_WAIT_SECONDS
+        deadline = time.monotonic() + self.timing.save_wait
         while True:
             written = [f for f in self._project_files(folder, started)
                        if mode == "save" or Path(f.path).name not in names_before]  # fmt: skip

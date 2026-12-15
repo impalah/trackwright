@@ -201,7 +201,18 @@ class ReadingMixin(ServiceBase):
 
     @read_operation
     def poll_changes(self) -> ChangesOut:
-        data = self.call("events")
+        # TW-1722 (I-09): read by sequence from where this server last read, in this script session (-1: a first
+        # read); a script before 1.6.3 ignores "since" and hands everything over, as before
+        with self._events_lock:
+            cursor = self._event_cursor
+            session = self.host.session_id
+            since = cursor[1] if cursor is not None and session is not None and cursor[0] == session else -1
+            data = self.call("events", {"since": since})
+            page = data.get("events", [])
+            more = data.get("more") is True
+            # with more waiting, carry on from the last one returned, not from the newest
+            last = int(page[-1].get("n", 0)) if more and page else int(data.get("lastSeq", 0))
+            self._event_cursor = (self.host.session_id, last)
         events: list[ChangeEvent] = []
         described: dict[int, JsonObject | None] = {}
         unchecked = 0
@@ -236,4 +247,6 @@ class ReadingMixin(ServiceBase):
             if dropped
             else "a 'removed' event is a hint to re-validate, not proof of removal (it also fires on selection changes)"
         )
-        return ChangesOut(events=events, dropped=dropped, unchecked=unchecked, advice=advice)
+        if more:
+            advice += "; more events are waiting: call again"
+        return ChangesOut(events=events, dropped=dropped, more=more, unchecked=unchecked, advice=advice)

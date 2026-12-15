@@ -88,10 +88,14 @@ def validate_request(obj: object) -> tuple[str, JsonObject, float, str | None]:
 # ---------------------------------------------------------------------------- socket directory
 def prepare_socket_dir(directory: Path) -> Path:
     """Create the private socket directory (0700) and refuse it if another user could use it."""
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if directory.is_symlink():  # I-11: stat/chmod would follow it to a directory chosen by someone else
+    if directory.is_symlink():  # I-11: stat/chmod would follow it to a directory chosen by someone else; TW-1722
+        # (I-10): checked before mkdir, which raised a raw FileExistsError for a dangling link
         raise BridgeUnavailableError(f"socket directory {directory} is a symbolic link; refusing it")
-    info = directory.lstat()
+    try:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except FileExistsError as exc:  # a file, or a link created since the check
+        raise BridgeUnavailableError(f"socket directory {directory} exists and is not a directory") from exc
+    info = directory.lstat()  # a link planted after the check is refused here: it is not ours
     if info.st_uid != os.getuid():
         raise BridgeUnavailableError(f"socket directory {directory} belongs to another user")
     if stat.S_IMODE(info.st_mode) & 0o077:

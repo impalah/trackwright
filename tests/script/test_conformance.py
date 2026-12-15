@@ -112,6 +112,9 @@ OPERATIONS: list[tuple[str, JsonObject]] = [
     # comparable (the plug-in goes into an empty slot only after the slot has been listed).
     ("ping", {"echo": "x"}),
     ("events", {}),
+    ("events", {"since": -1}),  # TW-1722: by sequence, nothing removed
+    ("events", {"since": 0}),
+    ("events", {"since": 10**6}),  # beyond the counter: the script was reloaded
     ("da.convert", {"id": "AUDIO", "tag": 1025, "process": 0.5, "scope": "mixer"}),
     ("da.convert", {"id": "AUDIO", "tag": 1025, "plain": 0, "scope": "mixer"}),
     ("da.param.setDisplay", {"id": "AUDIO", "tag": 1024, "value": "POC-TEST", "scope": "mixer"}),

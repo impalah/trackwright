@@ -7,10 +7,11 @@ Trackwright's logic, not Cubase's behaviour.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from tests.support import make_service
-from trackwright.core import automation
 from trackwright.core.models import AutomationPoint
 from trackwright.core.service import CubaseService
 from trackwright.errors import PreconditionFailedError
@@ -42,10 +43,11 @@ def test_conversion_and_recording_wait_too(fake: FakeCubase) -> None:
 
 
 def test_controls_that_never_follow_stop_everything(fake: FakeCubase, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(automation, "CONTROLS_TIMEOUT", 0.0)
     fake.auto_lag = ["Stereo Out"] * 50
+    service = make(fake)
+    service.timing = replace(service.timing, controls=0.0)
     with pytest.raises(PreconditionFailedError) as exc:
-        make(fake).record_automation(
+        service.record_automation(
             "POC-TEST", "volume", [AutomationPoint(position="2. 1. 1. 0", value=0.5)], dry_run=False
         )
     assert exc.value.code == "CONTROLS_NOT_BOUND"

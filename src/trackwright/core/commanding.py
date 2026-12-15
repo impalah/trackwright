@@ -67,6 +67,12 @@ def parse_locators(
     return None, (left_pos, right_pos)
 
 
+UNSEEN_SELECTION = (
+    "Cubase removes every selected track, and tracks without a mixer channel (folder, marker) are invisible to "
+    "this check: ask the user to confirm in Cubase that only this track is selected before applying"
+)
+
+
 class CommandingMixin(ProjectMixin):
     # ------------------------------------------------------------------ core
     def _spec(self, key: str) -> CommandSpec:
@@ -203,8 +209,16 @@ class CommandingMixin(ProjectMixin):
             raise PreconditionFailedError(
                 f"Cubase reports that '{spec.name}' cannot be performed now", code="CANNOT_PERFORM"
             )
-        if dry_run:
-            return self._out(spec, dry_run=True, can=can, status="planned", verified=None, details={"track": name})
+        if dry_run:  # TW-1722 (I-15): the one part of the selection the API cannot check goes to the user
+            return self._out(
+                spec,
+                dry_run=True,
+                can=can,
+                status="planned",
+                verified=None,
+                instructions=UNSEEN_SELECTION,
+                details={"track": name},
+            )
         self.policy.check_track(name)
         self._fire(spec)
         listing = self.wait_until(

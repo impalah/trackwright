@@ -16,7 +16,7 @@
 
 var midiremote_api = require('midiremote_api_v1')
 
-var SCRIPT_VERSION = '1.6.2'
+var SCRIPT_VERSION = '1.6.3'
 var MAX_CHANNEL_TAGS = 16 // da.channels: tags per channel in one idle tick (1.6.0, S-03)
 var PROTOCOL_VERSION = 1
 var MANUFACTURER = 0x7D
@@ -33,6 +33,7 @@ var ASSEMBLY_MAX_IDLE_TICKS = 50 // ~6 s at ~9 idle ticks/s, close to the 5 s of
 // Write policy lives in the Python server (configurable allow-list, dry runs). The script only checks
 // object validity and optional caller preconditions (expectTitle).
 var MAX_EVENTS = 500
+var EVENTS_PAGE = 120 // events per answer when read by sequence: about 80 bytes each, well inside one response (1.6.3)
 
 var deviceDriver = midiremote_api.makeDeviceDriver('Trackwright', 'Bridge', 'Trackwright')
 
@@ -439,6 +440,21 @@ function pushEvent(kind, objectID, tag) {
 	}
 }
 
+// TW-1722 (I-09): reading by sequence leaves the buffer as it is, so a lost answer or another client's read
+// takes nothing away; the last MAX_EVENTS events are kept. since < 0: everything kept, nothing counted as dropped
+// (a first read); since beyond the counter: the script was reloaded, read from the start. At most EVENTS_PAGE
+// (or limit, if smaller) per answer; "more" says whether newer ones are waiting.
+function eventsSince(since, limit) {
+	var first = state.eventSeq - state.events.length + 1
+	if (since > state.eventSeq) since = 0
+	var dropped = 0
+	if (since >= 0 && since < first - 1) dropped = first - 1 - since
+	var from = since < first ? 0 : since - first + 1
+	var size = typeof limit === 'number' && limit >= 1 && limit < EVENTS_PAGE ? Math.floor(limit) : EVENTS_PAGE
+	var page = state.events.slice(from, from + size)
+	return { events: page, dropped: dropped, more: from + size < state.events.length, lastSeq: state.eventSeq, idleTicks: state.idleTicks, ms: (new Date()).getTime() }
+}
+
 // ---------------------------------------------------------------- reassembly
 function onFrame(activeDevice, message) {
 	var start = 0
@@ -666,6 +682,9 @@ function runDirect(req) {
 		return { commands: list, errors: commandErrors }
 	}
 	if (req.op === 'events') {
+		var since = req.p ? req.p.since : undefined
+		if (typeof since === 'number') return eventsSince(since, req.p.limit)
+		// without "since" (clients before 1.6.3): hand over and forget, as before
 		var ev = state.events
 		var dropped = state.eventsDropped
 		state.events = []

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
 
 from trackwright.config import Settings, default_socket_dir, load_settings
+from trackwright.config import user_temp_dir as real_user_temp_dir
 from trackwright.errors import ConfigError
 
 
@@ -20,7 +22,23 @@ def test_defaults_are_read_only(tmp_path: Path) -> None:
 
 def test_default_socket_dir_uses_tmpdir_and_uid(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("TMPDIR", str(tmp_path))
-    assert default_socket_dir() == tmp_path / f"trackwright-{os.getuid()}"
+    assert default_socket_dir() == tmp_path / f"trackwright-{os.getuid()}"  # conftest: tests follow $TMPDIR
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the macOS per-user temporary folder")
+def test_on_macos_the_socket_folder_does_not_depend_on_tmpdir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """TW-1722 (I-07): the same folder with $TMPDIR, with another $TMPDIR and without it."""
+    seen = set()
+    for value in (str(tmp_path), None):
+        if value is None:
+            monkeypatch.delenv("TMPDIR", raising=False)
+        else:
+            monkeypatch.setenv("TMPDIR", value)
+        seen.add(real_user_temp_dir())  # imported before the conftest replaces it
+    assert len(seen) == 1
+    (folder,) = seen
+    assert folder != tmp_path
+    assert folder.is_dir()
 
 
 def test_load_from_file(tmp_path: Path) -> None:

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from pydantic import ValidationError
 
-from trackwright.core import automation
 from trackwright.core.automation import from_beats, interpolate, to_beats
 from trackwright.core.models import AutomationPoint
 from trackwright.core.policy import WritePolicy
@@ -172,7 +173,7 @@ def test_policy_and_running_transport(fake: FakeCubase) -> None:
 
 
 def test_transport_that_never_starts(service: CubaseService, fake: FakeCubase, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(automation, "STALL_SECONDS", 0.0)
+    service.timing = replace(service.timing, stall=0.0)
     original = fake._apply_transport
     fake._apply_transport = lambda key: None if key == "transport.start" else original(key)  # type: ignore[method-assign]
     with pytest.raises(TrackwrightError) as exc:
@@ -187,7 +188,7 @@ def test_recording_cut_short_is_reported(
     service: CubaseService, fake: FakeCubase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """TW-1403 (C-07): the user pressed Stop before the last point: the curve is incomplete."""
-    monkeypatch.setattr(automation, "STALL_SECONDS", 0.0)
+    service.timing = replace(service.timing, stall=0.0)
     original = fake._op_transport_get
 
     def stop_halfway(p: dict[str, object]) -> dict[str, object]:

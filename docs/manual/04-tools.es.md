@@ -121,7 +121,7 @@ Posición del cursor, localizadores de ciclo y tempo, en compases. Si Cubase aú
 
 ### `cubase_poll_changes`
 
-Cambios que Cubase ha notificado desde la última llamada; la llamada vacía el registro. Un evento `removed` es una **pista para volver a comprobar**, no una prueba de borrado: Cubase también lo emite al cambiar de pista seleccionada.
+Cambios que Cubase ha notificado desde la última llamada de este servidor. Con el script 1.6.3 o posterior el script guarda sus últimos 500 eventos y cada servidor lee desde donde lo dejó, así que la llamada de otro cliente, o una respuesta perdida por el camino, no quita nada; llegan como mucho 120 por llamada, y `more: true` indica que hay que volver a llamar; `dropped` cuenta los que salieron de los 500 antes de que este servidor los leyera (TW-1722). Con un script anterior la llamada vacía el registro, como antes. Un evento `removed` es una **pista para volver a comprobar**, no una prueba de borrado: Cubase también lo emite al cambiar de pista seleccionada.
 
 Solo se comprueban los primeros 20 objetos distintos. Los demás eventos llevan `still_valid: null`, y `unchecked` dice cuántos son.
 
@@ -240,9 +240,9 @@ Dónde empiezan y acaban los eventos de una pista (TW-1610). La API no puede lee
 
 - **Entrada:** `expect_selected` y `dry_run`.
 - Solo actúa si la indicada es la **única** pista seleccionada (`SELECTION_MISMATCH`, con la lista de las seleccionadas), porque el comando de Cubase borra todas las seleccionadas. Selecciónala antes con `cubase_select_track`.
-- Limitación: no ve las pistas sin canal de mezclador (marcadores, carpetas), así que no sabe si hay alguna de ellas seleccionada. Revísalo en pantalla antes de aplicar.
+- Limitación: no ve las pistas sin canal de mezclador (marcadores, carpetas), así que no sabe si hay alguna de ellas seleccionada, y si la hay también se borraría. El ensayo lo dice en `instructions`: revísalo en pantalla antes de aplicar (TW-1722).
 - Si la pista tiene eventos, Cubase puede pedir confirmación (salvo que se haya desactivado ese aviso) y la herramienta devuelve `pending_confirmation`.
-- Para pistas sin canal de mezclador (marcadores, carpetas), selecciónalas a mano y usa `cubase_run_command` con `project.remove_selected_tracks`.
+- Las pistas sin canal de mezclador (marcadores, carpetas) se borran a mano en Cubase: `cubase_run_command` rechaza `project.remove_selected_tracks` (ver más abajo).
 
 ### `cubase_split_at_locators` (destructiva)
 

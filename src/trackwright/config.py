@@ -11,6 +11,7 @@ Defaults are safe: **writes are disabled** until ``[writes] enabled = true``, an
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -25,10 +26,28 @@ DEFAULT_CONFIG_PATH = Path("~/.config/trackwright/config.toml")
 DEFAULT_SCRIPT_DIR = Path("~/Documents/Steinberg/Cubase/MIDI Remote/Driver Scripts/Local/trackwright/bridge")
 
 
+DARWIN_USER_TEMP_DIR = 65537
+"""``_CS_DARWIN_USER_TEMP_DIR`` for ``os.confstr`` (Python does not name it)."""
+
+
+def user_temp_dir() -> Path:
+    """The per-user temporary folder. On macOS it comes from the system (``confstr``), not from ``$TMPDIR``
+    (TW-1722, I-07): an MCP client that starts ``serve`` without ``$TMPDIR`` looked in ``/tmp``, missed the running
+    bridge and started a second one. Elsewhere, ``$TMPDIR`` or the platform default."""
+    if sys.platform == "darwin":
+        try:
+            folder = os.confstr(DARWIN_USER_TEMP_DIR)
+        except OSError, ValueError:  # pragma: no cover - every macOS has it
+            folder = None
+        if folder:
+            return Path(folder)
+    return Path(os.environ.get("TMPDIR") or tempfile.gettempdir())
+
+
 def default_socket_dir() -> Path:
-    """Private per-user directory under ``$TMPDIR`` (never inside the project: the data volume may be ``noowners``)."""
-    base = Path(os.environ.get("TMPDIR") or tempfile.gettempdir())
-    return base / f"trackwright-{os.getuid()}"
+    """Private per-user directory in the user's temporary folder (never inside the project: the data volume may
+    be ``noowners``)."""
+    return user_temp_dir() / f"trackwright-{os.getuid()}"
 
 
 class _Section(BaseModel):

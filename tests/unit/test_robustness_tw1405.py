@@ -165,6 +165,20 @@ def test_a_symlinked_socket_directory_is_refused(tmp_path: Path) -> None:
     assert target.stat().st_mode & 0o777 == 0o755  # not chmodded
 
 
+def test_a_dangling_link_or_a_file_is_refused_with_a_coded_error(tmp_path: Path) -> None:
+    """TW-1722 (I-10): a dangling link raised a raw FileExistsError from mkdir; a file in the way too."""
+    dangling = tmp_path / "socks"
+    dangling.symlink_to(tmp_path / "gone")
+    with pytest.raises(BridgeUnavailableError, match="symbolic link") as link:
+        prepare_socket_dir(dangling)
+    assert link.value.code == "BRIDGE_UNAVAILABLE"
+    assert not (tmp_path / "gone").exists()  # nothing created at the link's target
+    plain = tmp_path / "file"
+    plain.write_text("x")
+    with pytest.raises(BridgeUnavailableError, match="not a directory"):
+        prepare_socket_dir(plain)
+
+
 # ---------------------------------------------------------------- I-12
 def test_script_install_is_atomic_and_refuses_symlinked_folders(tmp_path: Path) -> None:
     folder = tmp_path / "bridge"

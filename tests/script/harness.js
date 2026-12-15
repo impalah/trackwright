@@ -9,6 +9,7 @@
 //   "frames": [[...sysex data...], ...]   deliver frames to the script's MIDI input
 //   "idle": n                             run n page idle ticks
 //   "remove": objectId                    remove an object (as if deleted in Cubase)
+//   "paramChanges": [objectId, n]         report n parameter changes of an object (TW-1722)
 //   "deactivate": true                    deactivate the MIDI Remote page
 //   "advance": ms                         move the script's clock (Date) forward
 //   "state": true                         include harness state (fired commands, selection, ids)
@@ -323,6 +324,11 @@ rl.on('line', function (line) {
 	if (step.remove) {
 		objects[step.remove].removed = true
 		listeners.da.forEach(function (d) { if (d.mOnObjectWillBeRemoved) d.mOnObjectWillBeRemoved(device, mapping, step.remove) })
+	}
+	if (step.paramChanges) {
+		for (var c = 0; c < step.paramChanges[1]; c++) {
+			listeners.da.forEach(function (d) { if (d.mOnParameterChange) d.mOnParameterChange(device, mapping, step.paramChanges[0], 4096 + c) })
+		}
 	}
 	var reply = { sent: sent, logs: logs.splice(0) }
 	if (step.state) {

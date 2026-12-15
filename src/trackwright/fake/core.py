@@ -15,6 +15,8 @@ from trackwright.fake.timeline import _bars_to_beats, _format_seconds
 from trackwright.jsontypes import JsonObject
 from trackwright.ops import SESSIONLESS_OPS
 
+MAX_EVENTS = 500  # as the script's
+
 
 class FakeCore:
     """In-memory host. Use the helper methods (``remove``, ``reload_script``...) to drive scenarios."""
@@ -87,6 +89,7 @@ class FakeCore:
         self.pending_removal: int | None = None
         self.events: list[JsonObject] = []
         self.event_seq = 0
+        self.events_dropped = 0
         self.calls: list[tuple[str, JsonObject]] = []
         self.overrides: dict[str, Callable[[JsonObject], JsonObject]] = {}
         self.fail_next: dict[str, TrackwrightError] = {}
@@ -226,6 +229,7 @@ class FakeCore:
     def reload_script(self) -> None:
         """Restart Cubase / reload the script: new session, and ids are reassigned so old ids are reused."""
         self.session = self._new_session()
+        self.events, self.event_seq, self.events_dropped = [], 0, 0  # a new script starts its own count
         live = sorted(self.objects)
         rotated = live[1:] + live[:1]  # every id now names a different object
         remapped = dict(zip(live, rotated, strict=True))
@@ -268,6 +272,9 @@ class FakeCore:
     def _event(self, kind: str, oid: int, tag: int = -1) -> None:
         self.event_seq += 1
         self.events.append({"n": self.event_seq, "k": kind, "id": oid, "t": tag, "i": 0, "ms": 0})
+        if len(self.events) > MAX_EVENTS:  # the script keeps its last MAX_EVENTS (TW-1722)
+            del self.events[0]
+            self.events_dropped += 1
 
     # ------------------------------------------------------------------ HostPort
     @property

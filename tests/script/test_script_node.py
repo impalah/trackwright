@@ -189,3 +189,41 @@ def test_deactivation_answers_queued_requests(h: Harness) -> None:
     assert h.decode(sent) == []  # queued for the idle tick
     replies = h.decode(h.step(deactivate=True)["sent"])
     assert [(r["op"], r["err"]["code"]) for r in replies] == [("da.base", "NOT_ACTIVE")]
+
+
+def test_events_by_sequence_are_not_taken_away(h: Harness) -> None:
+    """TW-1722 (I-09): reading by sequence leaves the buffer as it is; a reader that lost an answer, or another
+    reader, still gets the events; past the last 500 the gap is counted."""
+    audio = ids(h)["audio"]
+    h.step(paramChanges=[audio, 3])
+    first = h.call("events", {"since": -1})["r"]
+    assert [e["t"] for e in first["events"]] == [4096, 4097, 4098]
+    assert first["dropped"] == 0
+    last = first["lastSeq"]
+    assert h.call("events", {"since": -1})["r"]["events"] == first["events"]  # nothing was removed
+    assert h.call("events", {"since": last})["r"]["events"] == []
+    assert h.call("events", {"since": last - 1})["r"]["events"] == first["events"][-1:]
+    reloaded = h.call("events", {"since": last + 1000})["r"]  # a counter from another session
+    assert reloaded["events"] == first["events"]
+    h.step(paramChanges=[audio, 600])
+    seen: list[int] = []
+    cursor, dropped, more = last, 0, True
+    while more:  # pages of at most 120 (500 events do not fit in one answer)
+        page = h.call("events", {"since": cursor})["r"]
+        assert 0 < len(page["events"]) <= 120
+        dropped += page["dropped"]
+        seen += [e["n"] for e in page["events"]]
+        cursor, more = seen[-1], page["more"]
+    assert dropped == 100  # the 500 kept are the newest
+    assert seen == list(range(last + 101, last + 601))
+    assert h.call("events", {"since": -1})["r"]["dropped"] == 0  # a first read counts nothing as lost
+    assert len(h.call("events", {"since": -1, "limit": 5})["r"]["events"]) == 5
+
+
+def test_events_without_since_are_handed_over_once(h: Harness) -> None:
+    """Clients before script 1.6.3 send no "since": they get everything and the buffer is emptied, as before."""
+    audio = ids(h)["audio"]
+    h.step(paramChanges=[audio, 2])
+    assert len(h.call("events")["r"]["events"]) == 2
+    assert h.call("events")["r"]["events"] == []
+    assert h.call("events", {"since": -1})["r"]["events"] == []

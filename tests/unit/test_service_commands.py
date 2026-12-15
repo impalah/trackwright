@@ -98,6 +98,10 @@ def test_remove_selected_track(service: CubaseService, fake: FakeCubase) -> None
     plan = service.remove_selected_track("POC-TEST")
     assert plan.status == "planned"
     assert plan.details["track"] == "POC-TEST"
+    # TW-1722 (I-15): a selected folder or marker track is invisible here; the dry run hands that check to the user
+    assert plan.instructions is not None
+    assert "folder, marker" in plan.instructions
+    assert "confirm" in plan.instructions
     out = service.remove_selected_track("POC-TEST", dry_run=False)
     assert (out.status, out.verified) == ("done", True)
     assert [t.name for t in service.list_tracks().tracks] == ["Stereo Out", "POC-INSTR"]

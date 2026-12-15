@@ -34,7 +34,6 @@ from trackwright.core.timefmt import bars_tuple, format_bars
 from trackwright.errors import NotFoundError, PreconditionFailedError, TrackwrightError, UnavailableError
 from trackwright.jsontypes import JsonObject
 
-CONTROLS_TIMEOUT = 3.0  # seconds to wait for the controls to follow a selection (TW-1616)
 MAX_POINTS = 64
 VERIFY_TOLERANCE = 0.05
 TICKS_PER_BEAT = 480
@@ -44,7 +43,6 @@ SEND_KEY = re.compile(r"^send([1-4])\.level$")  # the script binds sends 1-4
 EQ_KEY = re.compile(r"^eq([1-4])\.(gain|freq|q)$")
 PREFILTER_KEY = re.compile(r"^prefilter\.(gain|lowcut|highcut)$")
 INSERT_KEY = re.compile(r"^insert([12])\.p[1-8]$")  # the script binds slots 1-2 (TW-1413, C-19)
-STALL_SECONDS = 2.0
 
 
 Meter = tuple[int, int]
@@ -198,7 +196,7 @@ class AutomationMixin(ProjectMixin):
             return str((controls.get("volume") or {}).get("title") or "").startswith(prefix)
 
         controls = self._auto_controls()
-        deadline = time.monotonic() + max(self._settle_timeout, CONTROLS_TIMEOUT)
+        deadline = time.monotonic() + max(self.timing.settle, self.timing.controls)
         while not bound(controls) and time.monotonic() < deadline:
             self._sleep(0.1)
             controls = self._auto_controls()
@@ -357,13 +355,13 @@ class AutomationMixin(ProjectMixin):
         with self.session_free():  # TW-1704: stopping names no object, so it is safe after a script reload
             self.call("cmd.run", {"key": "transport.stop"})
 
-    @staticmethod
-    def _deadline(start_beats: float, end_beats: float) -> float:
-        """Upper bound for a pass: 2 s per beat (below 30 BPM) plus 10 s to start."""
-        return time.monotonic() + 10.0 + max(end_beats - start_beats, 1.0) * 2.0
+    def _deadline(self, start_beats: float, end_beats: float) -> float:
+        """Upper bound for a pass: ``timing.seconds_per_beat`` per beat plus ``timing.record_start``."""
+        beats = max(end_beats - start_beats, 1.0)
+        return time.monotonic() + self.timing.record_start + beats * self.timing.seconds_per_beat
 
     def _positions(self, start: float, end: float, meter: Meter) -> Iterator[float]:
-        """Yield cursor positions (beats) while the transport advances; stop if it stalls for STALL_SECONDS."""
+        """Yield cursor positions (beats) while the transport advances; stop if it stalls for ``timing.stall``."""
         deadline = self._deadline(start, end)
         previous: float | None = None
         last_progress = time.monotonic()
@@ -372,7 +370,7 @@ class AutomationMixin(ProjectMixin):
             now = time.monotonic()
             if beat != previous:
                 last_progress = now
-            elif now - last_progress > STALL_SECONDS:
+            elif now - last_progress > self.timing.stall:
                 return  # transport stopped (e.g. the user pressed Stop) or never started
             previous = beat
             yield beat

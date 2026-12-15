@@ -26,7 +26,7 @@ uv run trackwright config
 [bridge]
 to_cubase_port = "Trackwright To Cubase"
 from_cubase_port = "Trackwright From Cubase"
-# socket_dir = "/private/tmp/my-directory"   # default: $TMPDIR/trackwright-<uid>
+# socket_dir = "/private/tmp/my-directory"   # default: <user temporary folder>/trackwright-<uid>
 request_timeout = 3.0
 write_timeout = 5.0
 backend = "auto"           # coremidi on macOS (no compiling); rtmidi as an alternative
@@ -65,7 +65,7 @@ Unknown keys are rejected with `CONFIG_ERROR`, so that a typo doesn't go unnotic
 |---|---|---|
 | `to_cubase_port` | `"Trackwright To Cubase"` | Virtual port Python writes to. Cubase sees it as the script's **input**. |
 | `from_cubase_port` | `"Trackwright From Cubase"` | Virtual port Python reads from. Cubase sees it as the script's **output**. |
-| `socket_dir` | `$TMPDIR/trackwright-<uid>` | Private directory (0700 permissions) for the local `bridge.sock` socket. Don't use a volume mounted with `noowners`. |
+| `socket_dir` | `<user temporary folder>/trackwright-<uid>` | Private directory (0700 permissions) for the local `bridge.sock` socket. On macOS the user temporary folder comes from the system (`/var/folders/…/T/`), the same whether `$TMPDIR` is set or not, so every MCP client finds the same bridge (TW-1722); elsewhere it is `$TMPDIR`. Don't use a volume mounted with `noowners`. |
 | `request_timeout` | `3.0` | Seconds to wait for a read (between 0.05 and 30). |
 | `write_timeout` | `5.0` | Seconds to wait for a write (between 0.05 and 30). After a timeout, the result is unknown: Trackwright doesn't retry. |
 | `backend` | `"auto"` | MIDI transport. `coremidi`: CoreMIDI from Python with `ctypes`; it is pure Python, with nothing to compile (macOS). `rtmidi`: mido + python-rtmidi, for other platforms or as an alternative; you need to uncomment those dependencies in `pyproject.toml`. `auto`: `coremidi` on macOS and `rtmidi` elsewhere. |
@@ -140,5 +140,5 @@ Logs always go to **stderr**, never to stdout, because with `trackwright serve` 
 | Variable | Use |
 |---|---|
 | `TRACKWRIGHT_CONFIG` | Path of the configuration file. |
-| `TMPDIR` | Base of the default socket directory. |
+| `TMPDIR` | Base of the default socket directory, except on macOS (see `socket_dir`). |
 | `TRACKWRIGHT_INTEGRATION`, `TRACKWRIGHT_ALLOW_WRITES`, `TRACKWRIGHT_TEST_TRACK` | Only for the integration tests (see [development](../development.md)). |

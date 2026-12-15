@@ -121,7 +121,7 @@ Cursor position, cycle locators and tempo, in bars. If Cubase has not sent any v
 
 ### `cubase_poll_changes`
 
-Changes Cubase has notified since the last call; the call clears the log. A `removed` event is a **hint to check again**, not proof of deletion: Cubase also emits it when the selected track changes.
+Changes Cubase has notified since this server's last call. With script 1.6.3 or later the script keeps its last 500 events and each server reads from where it left off, so another client's call, or an answer lost on the way, takes nothing away; at most 120 come per call, and `more: true` says to call again; `dropped` counts the ones that fell out of the 500 before this server read them (TW-1722). With an older script the call clears the log, as before. A `removed` event is a **hint to check again**, not proof of deletion: Cubase also emits it when the selected track changes.
 
 Only the first 20 distinct objects are checked. The remaining events carry `still_valid: null`, and `unchecked` says how many there are.
 
@@ -240,9 +240,9 @@ Where one track's events start and end (TW-1610). The API cannot read events, so
 
 - **Input:** `expect_selected` and `dry_run`.
 - It only acts if the given track is the **only** selected track (`SELECTION_MISMATCH`, with the list of selected tracks), because the Cubase command deletes all selected tracks. Select it first with `cubase_select_track`.
-- Limitation: it cannot see tracks without a mixer channel (markers, folders), so it does not know whether any of them is selected. Check the screen before applying.
+- Limitation: it cannot see tracks without a mixer channel (markers, folders), so it does not know whether any of them is selected, and one that is would be removed too. The dry run says so in `instructions`: check the screen before applying (TW-1722).
 - If the track has events, Cubase may ask for confirmation (unless that warning has been disabled) and the tool returns `pending_confirmation`.
-- For tracks without a mixer channel (markers, folders), select them by hand and use `cubase_run_command` with `project.remove_selected_tracks`.
+- Tracks without a mixer channel (markers, folders) are removed by hand in Cubase: `cubase_run_command` refuses `project.remove_selected_tracks` (see below).
 
 ### `cubase_split_at_locators` (destructive)
 

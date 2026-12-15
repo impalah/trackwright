@@ -12,7 +12,7 @@ import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
@@ -20,6 +20,9 @@ from trackwright import __version__
 from trackwright.config import Settings, config_path, load_settings
 from trackwright.errors import TrackwrightError
 from trackwright.logs import configure_logging
+
+if TYPE_CHECKING:  # the service is imported lazily: the CLI's other commands start faster without it
+    from trackwright.core.service import CubaseService
 
 Handler = Callable[[argparse.Namespace, Settings], int]
 
@@ -110,7 +113,7 @@ def cmd_script(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def make_service(settings: Settings, *, simulate: bool) -> Any:
+def make_service(settings: Settings, *, simulate: bool) -> CubaseService:
     """The Cubase service backed by the bridge, or by the simulator with ``simulate``."""
     from trackwright.core.policy import WritePolicy  # noqa: PLC0415
     from trackwright.core.service import CubaseService  # noqa: PLC0415

@@ -8,8 +8,9 @@ from trackwright.commands import COMMANDS
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.cubase import SCRIPT_VERSION
-from trackwright.errors import NotFoundError, PreconditionFailedError, StaleSessionError, TrackwrightError
+from trackwright.errors import HostError, NotFoundError, PreconditionFailedError, StaleSessionError, TrackwrightError
 from trackwright.fake import FakeCubase
+from trackwright.jsontypes import JsonObject
 
 STUDIO_EQ = "946051208E29496E804F64A825C8A047"
 
@@ -288,3 +289,75 @@ def test_status_reports_an_outdated_script(fake: FakeCubase) -> None:
 
 def test_status_in_the_simulator_is_never_outdated(service: CubaseService) -> None:
     assert service.status().script_outdated is None
+
+
+# ---------------------------------------------------------------- events by sequence (TW-1722, I-09)
+def _mute_toggles(fake: FakeCubase, n: int) -> None:
+    audio = fake.channel_by_title("POC-TEST").id
+    for _ in range(n):
+        fake._event("param", audio, 4013)
+
+
+def test_two_servers_both_see_every_event(fake: FakeCubase) -> None:
+    """Reading no longer empties the script's buffer: another server's poll takes nothing from this one."""
+    one = CubaseService(fake, WritePolicy(), sleep=lambda _s: None, settle_timeout=0.0)
+    other = CubaseService(fake, WritePolicy(), sleep=lambda _s: None, settle_timeout=0.0)
+    _mute_toggles(fake, 2)
+    assert len(other.poll_changes().events) == 2
+    assert len(one.poll_changes().events) == 2
+    assert one.poll_changes().events == []  # each server keeps its own place
+    _mute_toggles(fake, 1)
+    assert len(one.poll_changes().events) == 1
+    assert len(other.poll_changes().events) == 1
+
+
+def test_an_answer_lost_on_the_way_loses_no_events(service: CubaseService, fake: FakeCubase) -> None:
+    original = fake._op_events
+
+    def lost(p: JsonObject) -> JsonObject:
+        original(p)  # the script answered; the answer never arrived
+        raise HostError("no answer", code="TIMEOUT")
+
+    _mute_toggles(fake, 3)
+    fake.override("events", lost)
+    with pytest.raises(HostError):
+        service.poll_changes()
+    fake.override("events", original)
+    assert len(service.poll_changes().events) == 3
+
+
+def test_a_long_backlog_comes_in_pages(service: CubaseService, fake: FakeCubase) -> None:
+    _mute_toggles(fake, 300)
+    pages = [service.poll_changes() for _ in range(3)]
+    assert [len(p.events) for p in pages] == [120, 120, 60]
+    assert [p.more for p in pages] == [True, True, False]
+    assert "call again" in pages[0].advice
+    assert "call again" not in pages[2].advice
+    assert service.poll_changes().events == []
+
+
+def test_past_the_last_500_the_gap_is_counted(service: CubaseService, fake: FakeCubase) -> None:
+    service.poll_changes()  # this server's place: the start
+    _mute_toggles(fake, 650)
+    first = service.poll_changes()
+    assert first.dropped == 150
+    assert "re-list" in first.advice
+
+
+def test_a_reloaded_script_starts_the_count_again(service: CubaseService, fake: FakeCubase) -> None:
+    _mute_toggles(fake, 2)
+    assert len(service.poll_changes().events) == 2
+    fake.reload_script()
+    service.list_tracks()  # the new session is known
+    _mute_toggles(fake, 5)
+    assert len(service.poll_changes().events) == 5  # not the 3 after the old place
+
+
+def test_an_older_script_hands_everything_over(service: CubaseService, fake: FakeCubase) -> None:
+    """Script 1.6.2 and older ignore "since" and empty the buffer: the tool behaves as before."""
+    original = fake._op_events
+    fake.override("events", lambda p: original({}))
+    _mute_toggles(fake, 2)
+    out = service.poll_changes()
+    assert (len(out.events), out.more) == (2, False)
+    assert service.poll_changes().events == []

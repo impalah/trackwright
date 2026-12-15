@@ -163,14 +163,23 @@ class CubaseLauncher:
     def project_folders(self) -> list[str]:
         """Folders of the open projects, deduced from the audio files Cubase keeps open (verified, TW-1209).
 
-        Cubase does not keep the .cpr open; its audio files live in ``<project folder>/Audio/``. Only the
-        list of open files is read (``lsof``), never the folder or the project file.
+        Cubase does not keep the .cpr open; its audio files live in ``<project folder>/Audio/``. The list of
+        open files is read (``lsof``), and a candidate counts only with a ``.cpr`` beside its ``Audio/`` (TW-1722,
+        I-14: library sounds kept in a folder called ``Audio`` made every guess "ambiguous"); only file names
+        are looked at, never a project file's contents.
         """
         pids = self._output(["/usr/bin/pgrep", "-x", self.config.app]).split()
         folders: list[str] = []
         for pid in pids:
             for line in self._output(["/usr/sbin/lsof", "-p", pid, "-Fn"]).splitlines():
                 match = PROJECT_AUDIO.match(line[1:]) if line.startswith("n") else None
-                if match and match.group(1) not in folders:
+                if match and match.group(1) not in folders and self._has_project(Path(match.group(1))):
                     folders.append(match.group(1))
         return folders
+
+    @staticmethod
+    def _has_project(folder: Path) -> bool:
+        try:
+            return any(entry.suffix.lower() == ".cpr" and entry.is_file() for entry in folder.iterdir())
+        except OSError:  # gone, or not ours to list
+            return False

@@ -26,7 +26,7 @@ uv run trackwright config
 [bridge]
 to_cubase_port = "Trackwright To Cubase"
 from_cubase_port = "Trackwright From Cubase"
-# socket_dir = "/private/tmp/mi-directorio"   # por defecto: $TMPDIR/trackwright-<uid>
+# socket_dir = "/private/tmp/mi-directorio"   # por defecto: <carpeta temporal del usuario>/trackwright-<uid>
 request_timeout = 3.0
 write_timeout = 5.0
 backend = "auto"           # coremidi en macOS (sin compilar); rtmidi como alternativa
@@ -65,7 +65,7 @@ Las claves desconocidas se rechazan con `CONFIG_ERROR`, para que una errata no p
 |---|---|---|
 | `to_cubase_port` | `"Trackwright To Cubase"` | Puerto virtual por el que Python escribe. Cubase lo ve como **entrada** del script. |
 | `from_cubase_port` | `"Trackwright From Cubase"` | Puerto virtual por el que Python lee. Cubase lo ve como **salida** del script. |
-| `socket_dir` | `$TMPDIR/trackwright-<uid>` | Directorio privado (permisos 0700) del socket local `bridge.sock`. No uses un volumen montado con `noowners`. |
+| `socket_dir` | `<carpeta temporal del usuario>/trackwright-<uid>` | Directorio privado (permisos 0700) del socket local `bridge.sock`. En macOS la carpeta temporal del usuario la da el sistema (`/var/folders/…/T/`), la misma tenga o no `$TMPDIR`, así que todos los clientes MCP encuentran el mismo puente (TW-1722); en otros sistemas es `$TMPDIR`. No uses un volumen montado con `noowners`. |
 | `request_timeout` | `3.0` | Segundos de espera de una lectura (entre 0,05 y 30). |
 | `write_timeout` | `5.0` | Segundos de espera de una escritura (entre 0,05 y 30). Tras un timeout, el resultado es desconocido: Trackwright no reintenta. |
 | `backend` | `"auto"` | Transporte MIDI. `coremidi`: CoreMIDI desde Python con `ctypes`; es Python puro, sin compilar nada (macOS). `rtmidi`: mido + python-rtmidi, para otras plataformas o como alternativa; hay que descomentar esas dependencias en `pyproject.toml`. `auto`: `coremidi` en macOS y `rtmidi` en el resto. |
@@ -140,5 +140,5 @@ Los logs van siempre a **stderr**, nunca a stdout, porque con `trackwright serve
 | Variable | Uso |
 |---|---|
 | `TRACKWRIGHT_CONFIG` | Ruta del archivo de configuración. |
-| `TMPDIR` | Base del directorio del socket por defecto. |
+| `TMPDIR` | Base del directorio del socket por defecto, salvo en macOS (ver `socket_dir`). |
 | `TRACKWRIGHT_INTEGRATION`, `TRACKWRIGHT_ALLOW_WRITES`, `TRACKWRIGHT_TEST_TRACK` | Solo para los tests de integración (ver [desarrollo](../development.es.md)). |
