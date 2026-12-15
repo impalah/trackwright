@@ -9,20 +9,12 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from tests.unit.test_ducking_render_tw1614 import RATE, SPEECH, Launcher
+from tests.support import Launcher
+from tests.unit.test_ducking_render_tw1614 import RATE, SPEECH
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import PreconditionFailedError
 from trackwright.fake import FakeCubase, FakeExports
-from trackwright.workspace import Workspace
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
 
 
 @pytest.fixture

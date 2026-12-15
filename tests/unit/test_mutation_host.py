@@ -6,15 +6,14 @@ writes carry; the rest pin down the diagnostics (history bounds, counters, error
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
 import pytest
 
-from tests.support import FakeScript, ScriptedTransport, fail, make_host, ok
+from tests.support import FakeScript, ScriptedTransport, fail, make_host, ok, virtual_host
 from trackwright import protocol
 from trackwright.errors import BridgeUnavailableError, RequestTimeoutError, StaleSessionError, TrackwrightError
-from trackwright.host import _HISTORY, HostClient
+from trackwright.host import _HISTORY, MIN_WRITE_BUDGET, HostClient
 from trackwright.hostport import BridgeHost
 
 JsonObject = dict[str, Any]
@@ -98,15 +97,12 @@ def test_a_call_with_no_time_left_sends_nothing() -> None:
 
 
 def test_the_callers_timeout_wins_over_the_default() -> None:
-    script = FakeScript()
-    transport = ScriptedTransport(script)
-    client = HostClient(transport, default_timeout=5.0)
-    client.open()
+    client, _, clock = virtual_host(FakeScript())  # default 5 s; TW-1721: on a virtual clock, no real wait
     client.hello()
-    started = time.monotonic()
+    clock.waits.clear()
     with pytest.raises(RequestTimeoutError):
         client.call("silent", timeout=0.3)
-    assert time.monotonic() - started < 1.0
+    assert clock.waits == [pytest.approx(0.3)]
 
 
 def test_a_write_without_a_pinned_session_negotiates_first() -> None:
@@ -146,7 +142,7 @@ def test_hello_ignores_values_of_the_wrong_type() -> None:
 
 # ---------------------------------------------------------------- errors and replies
 def test_timeout_texts_tell_whether_to_retry() -> None:
-    client, _, _ = make_host(delay=0.6)
+    client, _, _ = virtual_host()
     client.session_id = "s1"
     with pytest.raises(RequestTimeoutError, match="do not retry"):
         client.request("da.param.set", {"value": 0.9}, timeout=0.3)
@@ -227,13 +223,6 @@ def test_session_changes_are_recorded() -> None:
 
 
 # ---------------------------------------------------------------- the caller's deadline reaches every step
-def slow_client(delay: float = 2.0) -> tuple[HostClient, ScriptedTransport]:
-    transport = ScriptedTransport(FakeScript(), delay=delay)
-    client = HostClient(transport, default_timeout=5.0)
-    client.open()
-    return client, transport
-
-
 @pytest.mark.parametrize(
     ("op", "kwargs"),
     [
@@ -243,40 +232,38 @@ def slow_client(delay: float = 2.0) -> tuple[HostClient, ScriptedTransport]:
     ],
 )
 def test_every_path_uses_the_remaining_time(op: str, kwargs: dict[str, Any]) -> None:
-    client, _ = slow_client()
+    client, _, clock = virtual_host()  # never answers; the default is 5 s
     client.session_id = "s1"
-    started = time.monotonic()
     with pytest.raises(RequestTimeoutError):
         client.call(op, {"value": 0.1} if op == "da.param.set" else None, timeout=0.4, **kwargs)
-    assert time.monotonic() - started < 1.5  # not the 5 s default
+    assert clock.waits
+    assert sum(clock.waits) == pytest.approx(0.4)  # the caller's 0.4 s in all, never the default
 
 
 def test_negotiation_uses_the_remaining_time() -> None:
-    client, _ = slow_client()
-    started = time.monotonic()
+    client, transport, clock = virtual_host()
     with pytest.raises(RequestTimeoutError):
-        client.call("ping", timeout=0.4)  # no session yet: hello first
-    assert time.monotonic() - started < 1.5
+        client.call("ping", timeout=0.4)  # no session yet: hello first, and it takes all the time
+    assert clock.waits == [pytest.approx(0.4)]
+    assert [r["op"] for r in transport.requests] == ["hello"]
 
 
 def test_hello_honours_its_timeout() -> None:
-    client, _ = slow_client()
-    started = time.monotonic()
+    client, _, clock = virtual_host()
     with pytest.raises(RequestTimeoutError):
         client.hello(timeout=0.3)
-    assert time.monotonic() - started < 1.5
+    assert clock.waits == [pytest.approx(0.3)]
 
 
 def test_a_busy_write_gives_up_before_its_deadline() -> None:
     """The lock wait leaves MIN_WRITE_BUDGET for the answer: it never waits the whole timeout or more."""
-    client, transport, _ = make_host()
+    client, transport, clock = virtual_host()
     client.session_id = "s1"
     client._write_lock.acquire()
     try:
-        started = time.monotonic()
         with pytest.raises(TrackwrightError) as exc:
             client.request("da.param.set", {"value": 0.9}, timeout=0.6)
-        assert time.monotonic() - started < 0.5
+        assert clock.waits == [pytest.approx(0.6 - MIN_WRITE_BUDGET)]
         assert exc.value.details == {"op": "da.param.set", "outcome": "not_executed"}
         assert "da.param.set was not sent" in exc.value.message
     finally:

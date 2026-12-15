@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from tests.support import Launcher
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError, PolicyError, PreconditionFailedError
@@ -34,14 +35,6 @@ SHOW: dict[str, Any] = {
     "editing": {"padding_seconds": 0.3},
     "delivery": {"targets": ["myhost"], "profiles": {"myhost": HOST}},
 }
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
 
 
 @pytest.fixture

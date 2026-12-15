@@ -38,6 +38,8 @@ jobs:
 
       - name: Lint, format, types and tests with coverage
         run: make check
+        env:
+          TRACKWRIGHT_COREMIDI: "1" # the real CoreMIDI port test (TW-1721): off by default on a developer's machine
 
       - name: Cubase script tests (Node)
         run: make test-node

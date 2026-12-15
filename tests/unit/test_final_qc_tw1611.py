@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from tests.support import Launcher
 from trackwright.analysis.qc import bitrate_kbps, codec_of, level_changes, loudest_moment, section_levels
 from trackwright.core.models import QcMomentOut
 from trackwright.core.policy import WritePolicy
@@ -18,7 +19,6 @@ from trackwright.core.qc import merge_moments
 from trackwright.core.service import CubaseService
 from trackwright.errors import PolicyError, PreconditionFailedError
 from trackwright.fake import FakeCubase
-from trackwright.workspace import Workspace
 
 RATE = 48000
 SOURCE = {"url": "https://example.org/spec", "retrieved": date(2026, 11, 15)}
@@ -36,14 +36,6 @@ LOOSE: dict[str, Any] = {  # a host that accepts this test file
 }  # fmt: skip
 
 
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
-
-
 def tone(seconds: float, level: float, freq: float = 997.0) -> np.ndarray:
     t = np.arange(round(seconds * RATE)) / RATE
     return level * np.sin(2 * np.pi * freq * t)
@@ -53,14 +45,6 @@ def episode(path: Path, parts: list[np.ndarray]) -> Path:
     signal = np.concatenate(parts)
     sf.write(path, np.column_stack([signal, signal]), RATE, subtype="FLOAT")
     return path
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
 
 
 @pytest.fixture

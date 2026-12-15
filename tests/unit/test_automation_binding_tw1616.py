@@ -9,16 +9,16 @@ from __future__ import annotations
 
 import pytest
 
+from tests.support import make_service
 from trackwright.core import automation
 from trackwright.core.models import AutomationPoint
-from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import PreconditionFailedError
 from trackwright.fake import FakeCubase
 
 
 def make(fake: FakeCubase) -> CubaseService:
-    return CubaseService(fake, WritePolicy(enabled=True), sleep=lambda _s: None, settle_timeout=0.0)
+    return make_service(fake)
 
 
 def test_the_listing_waits_for_the_controls(fake: FakeCubase) -> None:

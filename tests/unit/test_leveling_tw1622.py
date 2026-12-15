@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from tests.support import make_service
 from trackwright.analysis.leveling import (
     Gain,
     LevelingParams,
@@ -20,11 +21,9 @@ from trackwright.analysis.leveling import (
     plan_leveling,
     span_power,
 )
-from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.fake import FakeCubase
-from trackwright.workspace import Workspace
 
 RATE = 48000
 BINS_PER_SECOND = 100  # 10 ms bins, exact at this rate
@@ -120,25 +119,8 @@ def test_short_segments_and_a_given_target(tmp_path: Path) -> None:
     assert empty.segments[0].reason == "not measurable"
 
 
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
-
-
 def make(fake: FakeCubase, project: Path) -> CubaseService:
-    policy = WritePolicy(enabled=True, analysis=True, workspace=True)
-    return CubaseService(fake, policy, launcher=Launcher([str(project)]))  # type: ignore[arg-type]
+    return make_service(fake, project, analysis=True, workspace=True)
 
 
 def test_the_tool_and_the_render(fake: FakeCubase, project: Path) -> None:

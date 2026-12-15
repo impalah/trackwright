@@ -10,6 +10,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from tests.support import Launcher
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import PolicyError, PreconditionFailedError
@@ -25,14 +26,6 @@ from trackwright.workspace import (
     credits_of,
     now,
 )
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
 
 
 def service(fake: FakeCubase, folders: list[str], *, enabled: bool = True) -> CubaseService:

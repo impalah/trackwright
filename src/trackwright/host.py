@@ -16,6 +16,7 @@ import secrets
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from loguru import logger
@@ -25,6 +26,19 @@ from trackwright.errors import ProtocolError, RequestTimeoutError, StaleSessionE
 from trackwright.jsontypes import JsonObject
 from trackwright.ops import WRITE_OPS
 from trackwright.transport import Transport
+
+Clock = Callable[[], float]
+EventWait = Callable[[threading.Event, float], bool]
+LockAcquire = Callable[[threading.Lock, float], bool]
+
+
+def _wait(event: threading.Event, seconds: float) -> bool:
+    return event.wait(seconds)
+
+
+def _acquire(lock: threading.Lock, seconds: float) -> bool:
+    return lock.acquire(timeout=seconds)
+
 
 MIN_WRITE_BUDGET = 0.25
 """Seconds a write needs left to be worth sending (one idle tick is ~110 ms)."""
@@ -52,9 +66,20 @@ class Reply:
 
 
 class HostClient:
-    def __init__(self, transport: Transport, *, default_timeout: float = 3.0) -> None:
+    def __init__(
+        self,
+        transport: Transport,
+        *,
+        default_timeout: float = 3.0,
+        clock: Clock = time.monotonic,
+        wait: EventWait = _wait,
+        acquire: LockAcquire = _acquire,
+    ) -> None:
+        """``clock``, ``wait`` and ``acquire`` measure and spend the time of every deadline (TW-1721, T-15): tests
+        pass a virtual clock so a timeout is reached without waiting for it."""
         self.transport = transport
         self.default_timeout = default_timeout
+        self._clock, self._wait, self._acquire = clock, wait, acquire
         self.session_id: str | None = None
         self.host_info: JsonObject | None = None
         self.script_version: str | None = None
@@ -130,11 +155,11 @@ class HostClient:
         wait = self.default_timeout if timeout is None else timeout
         if op not in WRITE_OPS:
             return self._request(op, params, wait, rid, session)
-        started = time.monotonic()
-        if not self._write_lock.acquire(timeout=max(wait - MIN_WRITE_BUDGET, 0.0)):
+        started = self._clock()
+        if not self._acquire(self._write_lock, max(wait - MIN_WRITE_BUDGET, 0.0)):
             raise self._busy(op, "another write is still running")
         try:
-            left = wait - (time.monotonic() - started)
+            left = wait - (self._clock() - started)
             if left < MIN_WRITE_BUDGET:
                 raise self._busy(op, f"only {left:.2f}s left to wait for the answer")
             return self._request(op, params, left, rid, session)
@@ -153,7 +178,7 @@ class HostClient:
         rid = rid or self.new_rid()
         sid = session or self.session_id
         payload = protocol.encode_payload(protocol.make_request(op, rid, sid, params, ttl_ms=int(wait * 1000)))
-        pending = _Pending(op=op, sent_at=time.monotonic())
+        pending = _Pending(op=op, sent_at=self._clock())
         with self._lock:
             if rid in self._pending:
                 raise ProtocolError(f"rid {rid!r} is already pending")
@@ -162,7 +187,7 @@ class HostClient:
             seq = next(self._seq_counter) % protocol.SEQ_MODULO
             for frame in protocol.build_frames(payload, seq):
                 self.transport.send_sysex(frame)
-            if not pending.event.wait(max(wait, 0.0)) and not self._arrived(pending):
+            if not self._wait(pending.event, max(wait, 0.0)) and not self._arrived(pending):
                 is_write = op in WRITE_OPS
                 outcome = "unknown: read the state back, do not retry" if is_write else "no response"
                 raise RequestTimeoutError(
@@ -174,7 +199,7 @@ class HostClient:
             with self._lock:
                 self._pending.pop(rid, None)
         message = pending.response or {}
-        duration_ms = (time.monotonic() - pending.sent_at) * 1000
+        duration_ms = (self._clock() - pending.sent_at) * 1000
         if not message.get("ok"):
             error = message.get("err") or {}
             code = str(error.get("code", "HOST_ERROR"))
@@ -221,10 +246,10 @@ class HostClient:
         pins the session per tool call (see ``trackwright.core.base``) and sends writes with that
         ``session``, which is used as is: no ``hello`` first, so the script refuses a stale write.
         """
-        deadline = time.monotonic() + (self.default_timeout if timeout is None else timeout)
+        deadline = self._clock() + (self.default_timeout if timeout is None else timeout)
 
         def remaining() -> float:
-            left = deadline - time.monotonic()
+            left = deadline - self._clock()
             if left <= 0:
                 raise RequestTimeoutError(
                     f"{op}: no time left", outcome_unknown=False, details={"op": op, "outcome": "not_executed"}

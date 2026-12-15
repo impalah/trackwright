@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
+from tests.support import make_service
 from trackwright.bridge import BridgeClient
 from trackwright.core.base import restoring
 from trackwright.core.models import AutomationPoint
-from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import BridgeUnavailableError, HostError, RequestTimeoutError, TrackwrightError
 from trackwright.fake import FakeCubase
@@ -26,7 +26,7 @@ POINTS = [AutomationPoint(position="2. 1. 1. 0", value=0.2), AutomationPoint(pos
 
 
 def service(fake: FakeCubase) -> CubaseService:
-    return CubaseService(fake, WritePolicy(enabled=True), sleep=lambda _s: None, settle_timeout=0.0)
+    return make_service(fake)
 
 
 def flags(fake: FakeCubase) -> tuple[float, float]:

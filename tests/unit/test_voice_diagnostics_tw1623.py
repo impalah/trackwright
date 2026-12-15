@@ -9,6 +9,7 @@ import pytest
 import soundfile as sf
 from scipy import signal
 
+from tests.support import Launcher
 from trackwright.analysis.speech import SpeechCriteria, detect_speech
 from trackwright.analysis.voice import HUM_FRAME, Finding, VoiceDiagnosis, diagnose, noise_finding, reverb_finding
 from trackwright.core.policy import WritePolicy
@@ -139,14 +140,6 @@ def test_edge_cases(tmp_path: Path) -> None:
     sf.write(rumble, np.column_stack([x, x]), RATE)
     rough = diagnose(rumble, [(0.5, 5.5)], -60.0, -15.0)
     assert finding(rough, "spectrum").detected  # much energy under 80 Hz
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
 
 
 def test_the_tool(fake: FakeCubase, tmp_path: Path) -> None:

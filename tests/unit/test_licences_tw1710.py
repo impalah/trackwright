@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import Launcher
 from tests.unit.test_library_tw1620 import MARCH, WHOOSH, sound
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
@@ -14,14 +15,6 @@ from trackwright.fake import FakeCubase, FakeExports
 from trackwright.library import scan, sidecar_path
 from trackwright.renders import load_provenance
 from trackwright.workspace import Workspace
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
 
 
 @pytest.fixture

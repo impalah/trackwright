@@ -98,6 +98,7 @@ markers = [
     "integration_write: modifies the open Cubase project (opt-in: TRACKWRIGHT_ALLOW_WRITES=1)",
     "node: runs the MIDI Remote script under Node.js (skipped if node is missing)",
     "slow: builds the distribution (a few seconds)",
+    "coremidi: creates real CoreMIDI virtual ports, visible to the whole system (opt-in: TRACKWRIGHT_COREMIDI=1; on in CI)",
 ]
 
 [tool.coverage.run]
@@ -170,8 +171,6 @@ also_copy = [
     "CLAUDE.md", "CONTRIBUTING.md", "CONTRIBUTING.es.md", "LICENSE", "Makefile", "README.md", "README.es.md",
     "SECURITY.md", "SECURITY.es.md", "uv.lock",
 ]
-# The real CoreMIDI test creates system ports, which fails in mutmut's workers (OSStatus -2); coremidi.py is
-# not mutated, so nothing is lost.
-pytest_add_cli_args = [
-    "-p", "no:cacheprovider", "-q", "-x", "--deselect", "tests/unit/test_coremidi.py::test_real_coremidi_loopback",
-]
+# The real CoreMIDI test (marker coremidi) skips itself without TRACKWRIGHT_COREMIDI=1: creating system ports
+# fails in mutmut's workers (OSStatus -2), and coremidi.py is not mutated.
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-q", "-x"]

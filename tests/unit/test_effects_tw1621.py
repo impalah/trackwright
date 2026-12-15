@@ -9,12 +9,13 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from tests.support import Launcher
 from trackwright.analysis.transitions import active_level_db, overlaps
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError, PolicyError, PreconditionFailedError
 from trackwright.fake import FakeCubase
-from trackwright.workspace import FOLDER, OwnedItem, State, Workspace, credits_markdown, credits_of, now
+from trackwright.workspace import FOLDER, OwnedItem, State, credits_markdown, credits_of, now
 
 RATE = 48000
 
@@ -28,22 +29,6 @@ def test_overlaps_and_level() -> None:
     assert level == pytest.approx(20 * np.log10(0.5 / np.sqrt(2)), abs=0.1)  # the silence does not dilute it
     assert active_level_db(np.zeros((RATE, 2)), RATE) is None
     assert active_level_db(np.zeros((10, 2)), RATE) is None
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
 
 
 def sound(path: Path, seconds: float, spans: list[tuple[float, float]], amp: float = 0.3) -> Path:

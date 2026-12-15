@@ -16,8 +16,8 @@ import numpy as np
 import numpy.typing as npt
 import pyloudnorm
 import pytest
-import soundfile as sf
 
+from tests.audio import sine, stereo, write_wav
 from trackwright.analysis import decoded, measure_loudness
 from trackwright.analysis.dsp import SILENT_DB, k_weighting
 from trackwright.analysis.loudness import READ_SECONDS
@@ -27,19 +27,8 @@ RATE = 48_000
 Signal = npt.NDArray[np.float64]
 
 
-def sine(dbfs: float, seconds: float, rate: int = RATE, freq: float = 1000.0, phase: float = 0.0) -> Signal:
-    t = np.arange(int(seconds * rate)) / rate
-    return np.asarray(10 ** (dbfs / 20) * np.sin(2 * np.pi * freq * t + phase), dtype=np.float64)
-
-
-def stereo(mono: Signal) -> Signal:
-    return np.stack([mono, mono], axis=1)
-
-
 def write(tmp_path: Path, name: str, data: Signal, rate: int = RATE, subtype: str = "FLOAT") -> Path:
-    path = tmp_path / name
-    sf.write(str(path), data, rate, subtype=subtype)
-    return path
+    return write_wav(tmp_path / name, data, rate, subtype)
 
 
 def test_coefficients_at_48k_match_bs1770() -> None:

@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
-import soundfile as sf
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from tests.audio import noise, tone, write_wav
 from trackwright.analysis import (
     AudioInfo,
     Levels,
@@ -30,18 +30,8 @@ Signal = npt.NDArray[np.float64]
 WINDOW = 0.02
 
 
-def noise(seconds: float, rate: int, dbfs: float = -60.0, seed: int = 1) -> Signal:
-    return np.random.default_rng(seed).normal(0.0, 10 ** (dbfs / 20), int(seconds * rate))
-
-
-def tone(seconds: float, rate: int, dbfs: float = -12.0) -> Signal:
-    t = np.arange(int(seconds * rate)) / rate
-    return np.asarray(np.sqrt(2) * 10 ** (dbfs / 20) * np.sin(2 * np.pi * 440.0 * t), dtype=np.float64)
-
-
 def write(path: Path, data: Signal, rate: int, subtype: str = "FLOAT") -> Path:
-    sf.write(str(path), data, rate, subtype=subtype)
-    return path
+    return write_wav(path, data, rate, subtype)
 
 
 def layout(rate: int, parts: list[tuple[str, float]], floor: float = -60.0) -> Signal:

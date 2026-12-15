@@ -6,10 +6,14 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, ClassVar
 
 from trackwright import protocol
+from trackwright.core.policy import WritePolicy
+from trackwright.core.service import CubaseService
 from trackwright.errors import HostError, RequestTimeoutError, StaleSessionError
+from trackwright.fake import FakeCubase
 from trackwright.host import HostClient, Reply
 from trackwright.transport import Receiver
 
@@ -235,3 +239,70 @@ class FakeHost:
 
     def stats(self) -> JsonObject:
         return {"session_id": self.session_id}
+
+
+class VirtualClock:
+    """TW-1721 (T-15): time for :class:`HostClient` that passes only when the client would wait. A wait for an
+    answer that has not come, or for a lock that is taken, moves the clock by the whole wait and returns at
+    once, so a timeout is reached without the test waiting for it. ``waits`` records the waits that passed time
+    (an answer already there or a free lock takes none)."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.waits: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def wait(self, event: threading.Event, seconds: float) -> bool:
+        if event.is_set():
+            return True
+        self._pass(seconds)
+        return False
+
+    def acquire(self, lock: threading.Lock, seconds: float) -> bool:
+        if lock.acquire(blocking=False):
+            return True
+        self._pass(seconds)
+        return False
+
+    def _pass(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        self.now += seconds
+
+
+def virtual_host(script: Any = None, **kw: Any) -> tuple[HostClient, ScriptedTransport, VirtualClock]:
+    """A client on a virtual clock whose script never answers (``script=None``) or answers as given."""
+    clock = VirtualClock()
+    transport = ScriptedTransport(script or (lambda _req: None), **kw)
+    client = HostClient(transport, default_timeout=5.0, clock=clock, wait=clock.wait, acquire=clock.acquire)
+    client.open()
+    return client, transport, clock
+
+
+# ---------------------------------------------------------------- shared service helpers (TW-1721, T-13)
+class Launcher:
+    """A launcher double that reports the given project folders (the folder of the project open in Cubase)."""
+
+    def __init__(self, folders: list[str]) -> None:
+        self.folders = folders
+
+    def project_folders(self) -> list[str]:
+        return self.folders
+
+
+def make_service(
+    fake: FakeCubase,
+    project: Path | None = None,
+    *,
+    writes: bool = True,
+    analysis: bool = False,
+    workspace: bool = False,
+    **kwargs: Any,
+) -> CubaseService:
+    """A service over the simulator that never sleeps, with the policy switches given and, with ``project``, a
+    launcher that reports that folder. ``kwargs`` go to :class:`CubaseService` (``exports``, ``settle_timeout``)."""
+    options: dict[str, Any] = {"sleep": lambda _s: None, "settle_timeout": 0.0, **kwargs}
+    if project is not None:
+        options["launcher"] = Launcher([str(project)])
+    return CubaseService(fake, WritePolicy(enabled=writes, analysis=analysis, workspace=workspace), **options)

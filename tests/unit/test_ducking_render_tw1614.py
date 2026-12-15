@@ -9,31 +9,14 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from trackwright.core.policy import WritePolicy
+from tests.support import make_service
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.fake import FakeCubase
 from trackwright.renders import load_provenance
-from trackwright.workspace import Workspace
 
 RATE = 48000
 SPEECH = [(5.0, 9.0), (20.0, 24.0)]  # seconds of the voice export
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
 
 
 @pytest.fixture
@@ -60,8 +43,7 @@ def music(project: Path) -> Path:
 
 
 def make(fake: FakeCubase, project: Path) -> CubaseService:
-    return CubaseService(fake, WritePolicy(enabled=True, analysis=True, workspace=True),
-                         launcher=Launcher([str(project)]))  # type: ignore[arg-type]  # fmt: skip
+    return make_service(fake, project, analysis=True, workspace=True)
 
 
 def test_the_plan(fake: FakeCubase, project: Path, voice: Path) -> None:

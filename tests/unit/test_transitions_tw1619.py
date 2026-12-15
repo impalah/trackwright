@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from tests.support import Launcher
 from trackwright.analysis.transitions import audible_seconds, find_gap, plan_transition, render_clip
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError, PreconditionFailedError
 from trackwright.fake import FakeCubase
-from trackwright.workspace import Workspace
 
 RATE = 48000
 SPEECH = [(1.0, 10.0), (10.2, 20.0), (22.5, 40.0), (40.5, 50.0)]  # a section change at 20.0 -> 22.5
@@ -66,22 +66,6 @@ def test_audible_length_and_clip() -> None:
     assert out[-1, 0] == 0.0
     middle = np.abs(out[int(0.2 * RATE) : int(0.5 * RATE), 0]).max()
     assert middle == pytest.approx(0.25, abs=0.001)  # -6 dB
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
 
 
 def tone(path: Path, seconds: float, spans: list[tuple[float, float]], rate: int = RATE) -> Path:

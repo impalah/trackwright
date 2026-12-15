@@ -13,7 +13,7 @@
   - Nunca se escribe en stdout, que pertenece al protocolo MCP con `serve`.
 - **Calidad obligatoria:** ruff (lint y formato, también sobre `experiments/`), mypy `strict` (sobre `src` y `tests`) y cobertura ≥ 95 %. pytest convierte los avisos en errores (un archivo o proceso sin cerrar hace fallar la suite) y detiene un test a los 120 s (pytest-timeout). `uvx pre-commit install` ejecuta ruff y mypy antes de cada commit.
 - **Contribuir y seguridad:** [CONTRIBUTING.es.md](../CONTRIBUTING.es.md) y [SECURITY.es.md](../SECURITY.es.md). Dependabot abre cada semana pull requests de actualización para `uv.lock` y las acciones de CI; las dependencias de ejecución tienen un límite superior en la siguiente versión mayor.
-- **Convenciones de los tests:** comprobar el **código** del error, no solo la clase de la excepción; esperar a eventos (`tests.support.wait_for`), nunca un `sleep` fijo; los dobles compartidos están en `tests/support.py`, `tests/conftest.py` y `tests/script/node_harness.py`, para que los módulos de test no se importen entre sí. El entramado tiene tests basados en propiedades (Hypothesis) y el script de Cubase una comprobación de sintaxis ES5 (`tests/script/test_es5.py`).
+- **Convenciones de los tests:** comprobar el **código** del error, no solo la clase de la excepción; esperar a eventos (`tests.support.wait_for`), nunca un `sleep` fijo; los dobles compartidos están en `tests/support.py` (con `Launcher`, `make_service` y `VirtualClock`, un reloj para `HostClient` que alcanza un plazo sin esperarlo, TW-1721), `tests/audio.py` (señales sintéticas), `tests/conftest.py` y `tests/unit/conftest.py` (fixtures `fake`, `service`, `project`) y `tests/script/node_harness.py`, para que los módulos de test no se importen entre sí (algunos antiguos aún lo hacen). Los archivos de test nuevos se nombran por el módulo o la herramienta que prueban (`test_timefmt.py`, `test_renders.py`), con los ids de issue en su docstring; los nombres antiguos `test_*_twNNNN.py` se quedan. El entramado tiene tests basados en propiedades (Hypothesis) y el script de Cubase una comprobación de sintaxis ES5 (`tests/script/test_es5.py`).
 - **Issues:** cada cambio parte de una issue en [`docs/issues/`](issues/README.es.md), que se cierra con su commit.
 
 ## Integración continua
@@ -95,6 +95,7 @@ tests/
 | Script | `tests/script` | El script ES5 real habla el mismo protocolo que Python | Si hay `node` |
 | Extremo a extremo | `tests/e2e` | El ejecutable arranca por stdio; el wheel incluye el script | Siempre (`slow`) |
 | Integración | `tests/integration` | Comportamiento con Cubase real | `TRACKWRIGHT_INTEGRATION=1` |
+| CoreMIDI | `tests/unit/test_coremidi.py` (marcador `coremidi`) | Puertos virtuales reales, visibles para todo el sistema y para Cubase | `TRACKWRIGHT_COREMIDI=1` (activo en CI) |
 
 `FakeCubase` reproduce los comportamientos verificados en la POC. Un test que pasa contra el simulador **no** prueba nada sobre Cubase real: para eso están los tests de integración.
 

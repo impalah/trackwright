@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Iterator
 
@@ -10,6 +11,17 @@ from loguru import logger
 
 from tests.support import ScriptedTransport
 from trackwright.fake import FakeCubase
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """TW-1721 (T-12): tests that create real CoreMIDI ports run only with TRACKWRIGHT_COREMIDI=1 (CI sets it):
+    the ports are visible to the whole system, and to Cubase if it is running."""
+    if os.environ.get("TRACKWRIGHT_COREMIDI") == "1":
+        return
+    skip = pytest.mark.skip(reason="creates real CoreMIDI ports: set TRACKWRIGHT_COREMIDI=1 to run it")
+    for item in items:
+        if item.get_closest_marker("coremidi"):
+            item.add_marker(skip)
 
 
 @pytest.fixture

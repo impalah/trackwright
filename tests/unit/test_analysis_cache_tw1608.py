@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from tests.support import Launcher
 from trackwright.analysis import cache as cache_module
 from trackwright.analysis.cache import AnalysisCache, cache_key, load_cached
 from trackwright.core import analyzing
@@ -19,17 +20,8 @@ from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError
 from trackwright.fake import FakeCubase
-from trackwright.workspace import Workspace
 
 RATE = 48000
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
 
 
 def write_speechlike(path: Path, *, level: float = 0.3) -> None:
@@ -38,14 +30,6 @@ def write_speechlike(path: Path, *, level: float = 0.3) -> None:
     tone = level * np.sin(2 * np.pi * 440 * t)
     signal = np.concatenate([tone, np.zeros(3 * RATE), tone])
     sf.write(path, np.column_stack([signal, signal]), RATE, subtype="FLOAT")
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
 
 
 @pytest.fixture

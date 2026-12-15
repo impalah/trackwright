@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from tests.support import Launcher
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
 from trackwright.errors import NotFoundError, PolicyError, PreconditionFailedError
@@ -31,14 +32,6 @@ from trackwright.renders import (
 from trackwright.workspace import Workspace
 
 RATE = 48000
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
 
 
 @pytest.fixture

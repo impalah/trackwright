@@ -135,6 +135,7 @@ def test_backend_selection() -> None:
 
 
 # ---------------------------------------------------------------- real CoreMIDI (macOS only)
+@pytest.mark.coremidi
 @pytest.mark.skipif(__import__("platform").system() != "Darwin", reason="needs macOS CoreMIDI")
 def test_real_coremidi_loopback() -> None:
     """Virtual ports with test names; a second client receives from our source and sends to our destination."""
@@ -177,7 +178,14 @@ def test_real_coremidi_loopback() -> None:
             raise AssertionError(wanted)
 
         midi.MIDIPortConnectSource(in_port, endpoint(midi.MIDIGetNumberOfSources, midi.MIDIGetSource, to_name), None)
-        time.sleep(0.2)
+        # TW-1721 (T-12): instead of a fixed wait for the connection, a probe until the peer hears one
+        probe = protocol.build_frames(b"{}", 1)[0]
+        deadline = time.monotonic() + 3
+        while not heard and time.monotonic() < deadline:
+            transport.send_sysex(probe)
+            time.sleep(0.01)
+        assert heard, "the peer never heard the probe"
+        heard.clear()
         frames = protocol.build_frames(b'{"pad":"' + b"x" * 2000 + b'"}', 3)
         for frame in frames:
             transport.send_sysex(frame)
@@ -189,9 +197,11 @@ def test_real_coremidi_loopback() -> None:
             midi.MIDIPacketListAdd(buffer, len(data) + 64, packet, 0, len(data), data)
             midi.MIDISend(out_port, destination, buffer)
         deadline = time.monotonic() + 3
-        while (len(heard) < len(frames) or len(got) < len(frames)) and time.monotonic() < deadline:
+        while (len([h for h in heard if h != list(probe)]) < len(frames) or len(got) < len(frames)) and (
+            time.monotonic() < deadline
+        ):
             time.sleep(0.05)
-        assert heard == [list(f) for f in frames]
+        assert [h for h in heard if h != list(probe)] == [list(f) for f in frames]  # a late probe is not a frame
         assert got == [list(f) for f in frames]
     finally:
         transport.close()

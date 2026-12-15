@@ -9,6 +9,7 @@ import numpy.typing as npt
 import pytest
 import soundfile as sf
 
+from tests.support import Launcher
 from trackwright.analysis.music import (
     Loop,
     analyze,
@@ -117,14 +118,6 @@ def test_the_loop_end_is_lined_up_with_its_start() -> None:
 
 
 # ---------------------------------------------------------------- the tools
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
-
-
 def test_the_analysis_and_the_bed_render(fake: FakeCubase, tmp_path: Path) -> None:
     project = tmp_path / "E0001"
     project.mkdir()

@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from tests.support import Launcher
 from trackwright.analysis.music import BedPlan, Loop, estimate_tempo, plan_bed, seam_score, seam_times
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
@@ -33,14 +34,6 @@ def test_seam_times_in_the_bed() -> None:
     plan = BedPlan(pieces=[(0.0, 10.0), (2.0, 10.0), (2.0, 38.0)], seconds=0.0, repeats=2, crossfade=0.5)
     assert seam_times(plan) == [10.0, 18.0]  # TW-1714: where the next piece starts; its crossfade follows
     assert seam_times(plan_bed(Loop(2.0, 10.0, 1.0, 0.0), 38.0, target=1.0)) == []
-
-
-class Launcher:
-    def __init__(self, folders: list[str]) -> None:
-        self.folders = folders
-
-    def project_folders(self) -> list[str]:
-        return self.folders
 
 
 @pytest.fixture

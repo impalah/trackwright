@@ -14,7 +14,6 @@ from tests.unit.test_analysis_cache_tw1608 import make, write_speechlike
 from trackwright.analysis import cache as cache_module
 from trackwright.analysis.cache import ANALYSIS_SOURCES, ANALYSIS_VERSIONS
 from trackwright.fake import FakeCubase
-from trackwright.workspace import Workspace
 
 RECORDED = Path(__file__).with_name("analysis_versions.json")
 
@@ -39,14 +38,6 @@ def test_a_changed_analysis_module_needs_a_version_bump() -> None:
             assert entry["version"] < ANALYSIS_VERSIONS[kind], f"{kind}: its modules changed: bump its version"
             pytest.fail(f"{kind}: version bumped; record version {ANALYSIS_VERSIONS[kind]} and the new hash")
         assert entry["version"] == ANALYSIS_VERSIONS[kind], f"{kind}: record version {ANALYSIS_VERSIONS[kind]}"
-
-
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "E0001"
-    (folder / "Mixdown").mkdir(parents=True)
-    Workspace(folder).create()
-    return folder
 
 
 @pytest.fixture
