@@ -10,6 +10,7 @@
 //   "idle": n                             run n page idle ticks
 //   "remove": objectId                    remove an object (as if deleted in Cubase)
 //   "deactivate": true                    deactivate the MIDI Remote page
+//   "advance": ms                         move the script's clock (Date) forward
 //   "state": true                         include harness state (fired commands, selection, ids)
 // Reply: {"sent": [frames sent by the script during the step], "logs": [...], "state"?: {...}}
 'use strict'
@@ -285,6 +286,16 @@ Module._load = function (request) {
 	if (request === 'midiremote_api_v1') return api
 	return originalLoad.apply(this, arguments)
 }
+// A clock the steps can move forward (TW-1705: queued requests expire after their ttl).
+var RealDate = Date
+var clockOffset = 0
+global.Date = class extends RealDate {
+	constructor(...args) {
+		if (args.length) super(...args)
+		else super(RealDate.now() + clockOffset)
+	}
+	static now() { return RealDate.now() + clockOffset }
+}
 global.console = { log: function (m) { logs.push(String(m)) }, error: function (m) { logs.push(String(m)) } }
 require(scriptPath)
 
@@ -305,6 +316,7 @@ var rl = readline.createInterface({ input: process.stdin })
 rl.on('line', function (line) {
 	var step = JSON.parse(line)
 	sent = []
+	if (step.advance) clockOffset += step.advance
 	if (step.frames) step.frames.forEach(function (f) { midiInput.mOnSysex(device, [0xF0].concat(f, [0xF7])) })
 	if (step.idle) for (var i = 0; i < step.idle; i++) { page.mOnIdle(device, mapping); if (driver.mOnIdle) driver.mOnIdle(device) }
 	if (step.deactivate) page.mOnDeactivate(device, mapping)

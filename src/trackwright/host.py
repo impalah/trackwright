@@ -152,7 +152,7 @@ class HostClient:
     ) -> Reply:
         rid = rid or self.new_rid()
         sid = session or self.session_id
-        payload = protocol.encode_payload(protocol.make_request(op, rid, sid, params))
+        payload = protocol.encode_payload(protocol.make_request(op, rid, sid, params, ttl_ms=int(wait * 1000)))
         pending = _Pending(op=op, sent_at=time.monotonic())
         with self._lock:
             if rid in self._pending:
@@ -177,11 +177,11 @@ class HostClient:
         duration_ms = (time.monotonic() - pending.sent_at) * 1000
         if not message.get("ok"):
             error = message.get("err") or {}
-            raise host_error(
-                str(error.get("code", "HOST_ERROR")),
-                str(error.get("msg", "")),
-                {"rid": rid, "op": op, "via": message.get("via")},
-            )
+            code = str(error.get("code", "HOST_ERROR"))
+            details: JsonObject = {"rid": rid, "op": op, "via": message.get("via")}
+            if code == "EXPIRED":  # TW-1705: the script dropped it after its ttl, without running it
+                details["outcome"] = "not_executed"
+            raise host_error(code, str(error.get("msg", "")), details)
         result = message.get("r")
         return Reply(
             op=op,

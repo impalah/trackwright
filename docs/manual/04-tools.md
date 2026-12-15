@@ -66,6 +66,7 @@ Errors arrive as tool errors, in the format `CODE: message | details: {...}`. Th
 | `STALE_SESSION` | Cubase reloaded the script during the operation; it stopped before writing further. |
 | `CLEANUP_FAILED` | The operation was done, but putting Cubase back (cursor, locators, selection, tool, automation flags) failed in part: `details.cleanup_errors` lists each step; check those in Cubase. When the operation itself failed, its own error is kept and the same list is added to its `details`. The transport is always stopped first, even after a script reload. |
 | `TIMEOUT` | Cubase did not respond in time. For writes: outcome unknown. |
+| `EXPIRED` | Script 1.6.2 or later: the request was still waiting in the script's queue when its caller stopped waiting (for example while a dialog blocked Cubase), so the script **did not run it** (`outcome: not_executed`). Read the state and run the tool again if needed. |
 | `WRITES_DISABLED`, `NOT_ALLOWED` | The configuration does not allow that write. |
 | `ANALYSIS_DISABLED`, `TOO_LONG` | The configuration does not allow reading audio, or the file is longer than allowed. |
 | `WORKSPACE_DISABLED` | The configuration does not allow writing the project's `Trackwright/` folder. |

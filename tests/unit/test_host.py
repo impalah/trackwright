@@ -205,3 +205,23 @@ def test_response_arriving_at_the_deadline_is_used() -> None:
 
     client._arrived = arrived_late  # type: ignore[method-assign]
     assert client.request("silent", timeout=0.01).result["echo"] == "just in time"
+
+
+def test_requests_carry_their_ttl_and_expired_writes_were_not_executed() -> None:
+    """TW-1705: the script drops a request still queued after its ttl, and says so with EXPIRED."""
+
+    def handler(req: JsonObject) -> JsonObject:
+        if req["op"] == "hello":
+            return ok(req, {"sessionId": "s1", "scriptVersion": "1.6.2"})
+        return {**ok(req), "ok": False, "err": {"code": "EXPIRED", "msg": "not executed"}}
+
+    transport = ScriptedTransport(handler)
+    client = HostClient(transport, default_timeout=0.5)
+    client.open()
+    with pytest.raises(HostError) as caught:
+        client.call("cmd.run", {"key": "edit.delete"}, timeout=2.0)
+    assert caught.value.code == "EXPIRED"
+    assert caught.value.details["outcome"] == "not_executed"
+    sent = transport.requests[-1]
+    assert sent["op"] == "cmd.run"
+    assert 1500 <= sent["ttl"] <= 2000  # the time the caller is still waiting

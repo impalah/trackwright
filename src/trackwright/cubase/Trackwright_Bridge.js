@@ -16,7 +16,7 @@
 
 var midiremote_api = require('midiremote_api_v1')
 
-var SCRIPT_VERSION = '1.6.1'
+var SCRIPT_VERSION = '1.6.2'
 var MAX_CHANNEL_TAGS = 16 // da.channels: tags per channel in one idle tick (1.6.0, S-03)
 var PROTOCOL_VERSION = 1
 var MANUFACTURER = 0x7D
@@ -74,6 +74,7 @@ var state = {
 	framesRejected: 0,
 	lastError: '',
 	assemblies: {},
+	expired: 0,
 	assemblyCount: 0,
 	queue: [],
 	dupKeys: [],
@@ -468,17 +469,12 @@ function onFrame(activeDevice, message) {
 	var key = String(seq)
 	var asm = state.assemblies[key]
 	if (!asm) {
-		if (state.assemblyCount >= MAX_PENDING_ASSEMBLIES) {
-			state.framesRejected++
-			return
-		}
+		if (state.assemblyCount >= MAX_PENDING_ASSEMBLIES) dropOldestAssembly() // 1.6.2 (S-03): room for the new one
 		asm = { count: count, parts: {}, received: 0, startedIdle: state.idleTicks }
 		state.assemblies[key] = asm
 		state.assemblyCount++
 	}
-	if (asm.count !== count) {
-		delete state.assemblies[key]
-		state.assemblyCount--
+	if (asm.count !== count) { // 1.6.2 (S-03): a stray frame must not destroy a legitimate assembly
 		state.framesRejected++
 		return
 	}
@@ -492,6 +488,22 @@ function onFrame(activeDevice, message) {
 	delete state.assemblies[key]
 	state.assemblyCount--
 	handleText(activeDevice, text)
+}
+
+function dropOldestAssembly() {
+	var oldest = null
+	for (var key in state.assemblies) {
+		if (state.assemblies.hasOwnProperty(key) && (oldest === null || state.assemblies[key].startedIdle < state.assemblies[oldest].startedIdle)) oldest = key
+	}
+	if (oldest !== null) {
+		delete state.assemblies[oldest]
+		state.assemblyCount--
+		state.framesRejected++
+	}
+}
+
+function nowMs() {
+	return (new Date()).getTime()
 }
 
 function expireAssemblies() {
@@ -563,7 +575,7 @@ function handleText(activeDevice, text) {
 		return
 	}
 	if (req.rid) state.inflight[dupKey] = true
-	state.queue.push({ req: req, queuedAtIdle: state.idleTicks })
+	state.queue.push({ req: req, queuedAtIdle: state.idleTicks, arrivedAt: nowMs() })
 }
 
 function capabilities() {
@@ -631,7 +643,7 @@ function runDirect(req) {
 		return {
 			deviceActive: state.deviceActive, pageActive: state.pageActive, daActive: state.daActive,
 			idleTicks: state.idleTicks, deviceIdleTicks: state.deviceIdleTicks, sysexIn: state.sysexIn,
-			framesRejected: state.framesRejected, daMixActive: state.daMixActive, queue: state.queue.length, dupInFlightDropped: state.dupInFlightDropped, pendingAssemblies: state.assemblyCount,
+			framesRejected: state.framesRejected, daMixActive: state.daMixActive, queue: state.queue.length, dupInFlightDropped: state.dupInFlightDropped, pendingAssemblies: state.assemblyCount, expired: state.expired,
 			lastError: state.lastError, removedObjects: state.removedObjects, changedObjects: state.changedObjects,
 			changedParameters: state.changedParameters
 		}
@@ -860,13 +872,14 @@ var IDLE_OPS = {
 		var c = autoControls.byKey.hasOwnProperty(p.key) ? autoControls.byKey[p.key] : undefined
 		if (!c) throw { code: 'NOT_FOUND', msg: 'unknown automation control ' + p.key }
 		var touchedBefore = c.touched
+		var value = p.value !== undefined ? num(p, 'value') : null
+		// 1.6.2 (S-02): validate before touching, so a refused call leaves the control as it was
+		if (value !== null && (value < 0 || value > 1)) throw { code: 'BAD_REQUEST', msg: 'value must be in [0,1]' }
 		if (p.touch === true && !c.touched) {
 			c.touch.setProcessValue(activeDevice, 1)
 			c.touched = true
 		}
-		if (p.value !== undefined) {
-			var value = num(p, 'value')
-			if (value < 0 || value > 1) throw { code: 'BAD_REQUEST', msg: 'value must be in [0,1]' }
+		if (value !== null) {
 			c.fader.mSurfaceValue.setProcessValue(activeDevice, value)
 			c.value = c.fader.mSurfaceValue.getProcessValue(activeDevice)
 		}
@@ -915,6 +928,7 @@ var IDLE_OPS = {
 		if (can === false && p.force !== true) throw { code: 'CANNOT_PERFORM', msg: 'canPerform=false for ' + c.category + '/' + c.name }
 		c.variable.setProcessValue(activeDevice, 1)
 		c.fired++
+		if (p.key === 'transport.stop') releaseTouches(activeDevice) // 1.6.2 (S-02): no touch outlives playback
 		pendingReleases.push({ variable: c.variable, atTick: state.idleTicks + 1 })
 		return { key: p.key, category: c.category, name: c.name, canPerform: can, fired: c.fired }
 	},
@@ -986,6 +1000,21 @@ var IDLE_OPS = {
 	}
 }
 
+// 1.6.2 (S-02): release every touched automation control (after Stop, or when the page goes away).
+function releaseTouches(activeDevice) {
+	if (!autoControls) return 0
+	var released = 0
+	for (var i = 0; i < autoControls.list.length; i++) {
+		var c = autoControls.list[i]
+		if (c.touched) {
+			try { c.touch.setProcessValue(activeDevice, 0) } catch (e) { state.lastError = 'release touch: ' + String(e) }
+			c.touched = false
+			released++
+		}
+	}
+	return released
+}
+
 function runQueued(activeDevice, activeMapping) {
 	var n = 0
 	while (state.queue.length > 0 && n < MAX_OPS_PER_IDLE) {
@@ -993,6 +1022,14 @@ function runQueued(activeDevice, activeMapping) {
 		n++
 		var req = item.req
 		var extra = { via: 'idle', waitTicks: state.idleTicks - item.queuedAtIdle }
+		// 1.6.2 (S-01): the caller stopped waiting after req.ttl ms and reported the outcome as unknown; running it
+		// now (for example after a modal dialog blocked Cubase) could repeat an edit the caller already re-issued.
+		var waited = nowMs() - item.arrivedAt
+		if (typeof req.ttl === 'number' && req.ttl > 0 && waited > req.ttl) {
+			state.expired++
+			reply(activeDevice, req, false, null, 'EXPIRED', 'not executed: it waited ' + waited + ' ms in the queue, longer than its ' + req.ttl + ' ms', extra)
+			continue
+		}
 		var scope = (req.p && req.p.scope) || 'selected'
 		da = scope === 'mixer' ? daMix : daSel
 		extra.scope = scope
@@ -1068,6 +1105,7 @@ page.mOnActivate = function (activeDevice, activeMapping) {
 
 page.mOnDeactivate = function (activeDevice, activeMapping) {
 	state.pageActive = false
+	try { releaseTouches(activeDevice) } catch (eT) { state.lastError = 'deactivate touches: ' + String(eT) }
 	if (daSel && state.daActive) {
 		try { daSel.deactivate(activeMapping) } catch (e) { }
 	}

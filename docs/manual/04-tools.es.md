@@ -66,6 +66,7 @@ Los errores llegan como error de herramienta, con el formato `CÓDIGO: mensaje |
 | `STALE_SESSION` | Cubase recargó el script durante la operación; se detuvo antes de seguir escribiendo. |
 | `CLEANUP_FAILED` | La operación se hizo, pero devolver Cubase a su estado (cursor, localizadores, selección, herramienta, indicadores de automatización) falló en parte: `details.cleanup_errors` lista cada paso; compruébalos en Cubase. Si la operación misma falló, se conserva su propio error y se añade la misma lista a sus `details`. El transporte siempre se para primero, incluso tras recargar el script. |
 | `TIMEOUT` | Cubase no respondió a tiempo. En escrituras: resultado desconocido. |
+| `EXPIRED` | Script 1.6.2 o posterior: la petición seguía esperando en la cola del script cuando quien la envió dejó de esperar (por ejemplo mientras un diálogo bloqueaba Cubase), así que el script **no la ejecutó** (`outcome: not_executed`). Lee el estado y vuelve a ejecutar la herramienta si hace falta. |
 | `WRITES_DISABLED`, `NOT_ALLOWED` | La configuración no permite esa escritura. |
 | `ANALYSIS_DISABLED`, `TOO_LONG` | La configuración no permite leer audio, o el archivo es más largo de lo permitido. |
 | `WORKSPACE_DISABLED` | La configuración no permite escribir la carpeta `Trackwright/` del proyecto. |

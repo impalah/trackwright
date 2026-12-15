@@ -48,11 +48,19 @@ class Harness:
         return reply
 
     def frames_for(
-        self, op: str, params: JsonObject | None = None, *, rid: str | None = None, sid: str | None = None
+        self,
+        op: str,
+        params: JsonObject | None = None,
+        *,
+        rid: str | None = None,
+        sid: str | None = None,
+        ttl_ms: int | None = None,
     ) -> list[list[int]]:
         self._rid += 1
         self._seq += 1
-        request = protocol.make_request(op, rid or f"r{self._rid}", self.sid if sid is None else sid, params)
+        request = protocol.make_request(
+            op, rid or f"r{self._rid}", self.sid if sid is None else sid, params, ttl_ms=ttl_ms
+        )
         return protocol.build_frames(protocol.encode_payload(request), self._seq)
 
     @staticmethod

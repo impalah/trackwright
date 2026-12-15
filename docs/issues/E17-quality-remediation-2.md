@@ -82,7 +82,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1705 Script: expiring requests and safe touches
 
-- **Status:** pending
+- **Status:** done in code (2026-12-15), script **1.6.2**; installing it in Cubase (with the user's permission) and checking it there are pending. Every request carries `ttl` (the time its caller still waits, `make_request(ttl_ms=...)`); the script answers `EXPIRED` (counted in `status.expired`) for a queued request older than that, and the host reports it with `outcome: not_executed`; scripts before 1.6.2 ignore the field. `auto.control` validates the value before touching; `transport.stop` through `cmd.run` and the page's deactivation release every touched control. The script's reassembler now mirrors `protocol.Reassembler` (a stray frame is dropped, the oldest assembly makes room). The node harness gained a movable clock (`advance`). Tests in `tests/script/test_script_safety_tw1705.py` (each fails against script 1.6.1) and `tests/unit/test_host.py`. S-04 (a cost-weighted idle budget) left out: suspected only, no evidence of a stall
 - **Priority:** 1
 - **Findings:** S-01, S-02, S-03; S-04 if cheap.
 - **Scope:**

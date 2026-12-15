@@ -51,6 +51,7 @@ class FakeCubase(FakeWrites):
             "sysexIn": len(self.calls),
             "framesRejected": 0,
             "pendingAssemblies": 0,
+            "expired": 0,
             "changedObjects": 0,
             "changedParameters": 0,
             "removedObjects": 0,

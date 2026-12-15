@@ -82,7 +82,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1705 Script: peticiones que caducan y toques seguros
 
-- **Estado:** pendiente
+- **Estado:** hecho en código (2026-12-15), script **1.6.2**; quedan instalarlo en Cubase (con permiso del usuario) y comprobarlo allí. Toda petición lleva `ttl` (el tiempo que quien llama sigue esperando, `make_request(ttl_ms=...)`); el script responde `EXPIRED` (contado en `status.expired`) a una petición en cola más vieja que eso, y el host lo informa con `outcome: not_executed`; los scripts anteriores a 1.6.2 ignoran el campo. `auto.control` valida el valor antes de tocar; `transport.stop` por `cmd.run` y la desactivación de la página liberan todos los controles tocados. El reensamblador del script replica ahora `protocol.Reassembler` (una trama suelta se descarta, el ensamblado más antiguo deja sitio). El arnés de node tiene un reloj que se puede adelantar (`advance`). Tests en `tests/script/test_script_safety_tw1705.py` (cada uno falla con el script 1.6.1) y `tests/unit/test_host.py`. S-04 (un presupuesto de tick ponderado por coste) queda fuera: solo sospechado, sin evidencia de bloqueo
 - **Prioridad:** 1
 - **Hallazgos:** S-01, S-02, S-03; S-04 si sale barato.
 - **Alcance:**

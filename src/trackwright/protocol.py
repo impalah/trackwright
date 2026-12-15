@@ -173,8 +173,14 @@ class Reassembler:
         return len(stale)
 
 
-def make_request(op: str, rid: str, sid: str | None, params: JsonObject | None = None) -> JsonObject:
+def make_request(
+    op: str, rid: str, sid: str | None, params: JsonObject | None = None, *, ttl_ms: int | None = None
+) -> JsonObject:
+    """A request to the script. ``ttl_ms`` (script 1.6.2+, TW-1705): how long the caller waits; a request
+    still queued after that is answered ``EXPIRED`` and not run. Older scripts ignore the field."""
     request: JsonObject = {"v": PROTOCOL_VERSION, "rid": rid, "op": op, "sid": sid or ""}
     if params:
         request["p"] = params
+    if ttl_ms is not None:
+        request["ttl"] = max(int(ttl_ms), 1)
     return request
