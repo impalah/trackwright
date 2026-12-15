@@ -136,14 +136,15 @@ Los análisis leen audio solo a través de `analysis/frames.py` (TW-1715): `iter
 
 ## Mutation testing
 
-`make mutation` ejecuta mutmut 3 (con `uv run --with`, no es una dependencia del proyecto) sobre los módulos de seguridad listados en `[tool.mutmut]` de `pyproject.toml`: `protocol`, `core/policy`, `core/refs`, `ops`, `host` y `hostport`. Tarda un par de minutos; ejecútalo antes de publicar, no en cada push. Después:
+`make mutation` ejecuta mutmut 3 (con `uv run --with`, no es una dependencia del proyecto) sobre los 27 módulos listados en `[tool.mutmut]` de `pyproject.toml` (TW-1720: el transporte, la política, el espacio de trabajo y los renders, las herramientas de Cubase y el análisis; fuera: `server.py`, `fake/`, `coremidi.py`, `transport.py`, `cli.py`, `launcher.py`, `installer.py`), a través de `scripts/mutation.py`. El conjunto entero tarda una media hora con 8 trabajadores; `uv run python scripts/mutation.py run --group <grupo>` ejecuta uno de los cinco grupos, y `--changed origin/main` solo los módulos que cambió una rama. El [flujo Mutation](../.github/workflows/mutation.yml) ejecuta los cinco grupos en paralelo cada noche y a petición, y los módulos cambiados en cada pull request.
 
-- `uv run --with mutmut==3.8.1 mutmut results` lista los mutantes supervivientes; `mutmut show <nombre>` muestra uno;
-- un superviviente que cambia el comportamiento necesita un test (ver `tests/unit/test_mutation_edges.py` y `test_mutation_host.py`); uno que solo cambia el texto de un mensaje, un argumento de un log o algo equivalente en Python se anota como tal;
-- un archivo de tests nuevo para uno de estos módulos debe añadirse a `pytest_add_cli_args_test_selection`, o mutmut no lo ejecuta: en la 0.5.0 faltaban los tests de TW-1502 y TW-1509 y la puntuación parecía del 82 % en lugar del 87 %;
-- los tests que arrancan subprocesos o sockets reales (`test_launcher.py`, `test_bridge.py`, `test_robustness_tw1405.py`) hacen fallar a los trabajadores de mutmut: déjalos fuera de `pytest_add_cli_args_test_selection`.
+La comprobación falla con un superviviente que no esté en `tests/mutation_baseline.txt`, o con un módulo por debajo de su suelo en `tests/mutation_thresholds.toml`. Los suelos son un trinquete acordado tras la primera ejecución completa (2026-12-15): la tasa de cada módulo entonces, redondeada hacia abajo (del 69 % en `core/qc` y `core/writing` al 98 % en `core/timefmt`). Los objetivos de la revisión, 85 % para los módulos de seguridad y 75 % para los de análisis, son la meta, todavía no el suelo. Los mutantes marcados `[message]` (cambia un texto de error o de nota) quedan fuera de la tasa. Después:
 
-Objetivo: al menos el 85 % de los mutantes muertos en estos módulos. Las puntuaciones de cada ejecución están en el registro de verificación.
+- `uv run --with mutmut==3.8.1 mutmut show <nombre>` muestra un mutante;
+- un superviviente que cambia el comportamiento necesita un test (ver `tests/unit/test_mutation_edges.py` y `test_mutation_host.py`); uno que solo cambia el texto de un mensaje, un argumento de un log o algo equivalente en Python se anota como tal en la línea base (`[message]`, `[string]`, `[equivalent]`);
+- tras matar supervivientes, `uv run python scripts/mutation.py baseline` reescribe la línea base (conservando los motivos ya escritos) y sube los suelos; nunca baja uno. Un cambio en una función mutada renumera sus mutantes, que aparecen como supervivientes nuevos: ejecuta `baseline` y revisa los marcados `[unreviewed] new survivor`;
+- los 2.388 supervivientes de la primera ejecución están en la línea base según la categoría de su diff, hallada por un script, no revisados uno a uno: 368 `[message]`, 567 `[string]`, 1.453 `[unreviewed]`;
+- se selecciona toda la batería unitaria (mutmut solo ejecuta los tests que alcanzan cada función mutada); el test real de CoreMIDI se deselecciona, porque crear puertos MIDI del sistema falla en los trabajadores de mutmut (`OSStatus -2`), y la guarda de versiones de análisis se salta a sí misma, porque mutmut reescribe las fuentes que resume.
 
 ## Publicar una versión
 

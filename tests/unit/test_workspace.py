@@ -348,3 +348,16 @@ def test_credits_keep_every_sound_once(records: list[tuple[str, str, str, str | 
     assert len(found) == len(sounds)
     assert sorted(sorted(c.skills) for c in found) == sorted(sorted(s) for s in sounds.values())
     assert all(len(c.skills) == len(set(c.skills)) for c in found)
+
+
+def test_find_needs_both_kind_and_key() -> None:
+    """TW-1720: a survivor of the mutation pilot (``and`` -> ``or``): the same key of another kind, or another key
+    of the same kind, is not the item asked for."""
+    state = State()
+    state.record(item(kind="render", key="renders/a.wav"))
+    state.record(item(kind="track", key="uid:7"))
+    assert state.find("track", "renders/a.wav") is None
+    assert state.find("render", "uid:7") is None
+    found = state.find("track", "uid:7")
+    assert found is not None
+    assert (found.kind, found.key) == ("track", "uid:7")

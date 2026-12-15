@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import pytest
 
 from trackwright import protocol
 from trackwright.core.policy import WritePolicy
 from trackwright.core.refs import TrackSelector
-from trackwright.errors import PolicyError, ProtocolError
+from trackwright.errors import PolicyError, ProtocolError, TrackwrightError
 
 
 # ---------------------------------------------------------------- policy
@@ -140,3 +141,34 @@ def test_an_assembly_exactly_at_the_age_limit_is_kept() -> None:
     assert reassembler.expire() == 0
     now[0] = 5.01
     assert reassembler.expire() == 1
+
+
+# ---------------------------------------------------------------- policy messages (TW-1720)
+@pytest.mark.parametrize(
+    ("policy", "check", "code", "message"),
+    [
+        (WritePolicy(), lambda p: p.check_workspace(), "WORKSPACE_DISABLED",
+         "the project workspace is disabled; set [workspace] enabled = true in the Trackwright configuration"),
+        (WritePolicy(), lambda p: p.check_analysis(), "ANALYSIS_DISABLED",
+         "audio analysis is disabled; set [analysis] enabled = true in the Trackwright configuration"),
+        (WritePolicy(analysis=True, analysis_max_seconds=60), lambda p: p.check_analysis(90.4), "TOO_LONG",
+         "the file lasts 90 s, longer than [analysis] max_seconds (60 s)"),
+        (WritePolicy(), lambda p: p.check_project_write(), "WRITES_DISABLED",
+         "writes are disabled; set [writes] enabled = true in the Trackwright configuration "
+         "(dry runs work without it)"),
+        (WritePolicy(enabled=True), lambda p: p.check_save(), "SAVE_DISABLED",
+         "saving is disabled; set [writes] save = true in the Trackwright configuration (dry runs work without it)"),
+        (WritePolicy(enabled=True, allowed_tracks=("A",)), lambda p: p.check_track("B"), "NOT_ALLOWED",
+         "track 'B' is not in [writes] allowed_tracks"),
+        (WritePolicy(enabled=True, allowed_tracks=("A",)), lambda p: p.check_all_tracks("a range edit"), "NOT_ALLOWED",
+         "a range edit can change any track, so it is refused while [writes] allowed_tracks is set"),
+    ],
+)  # fmt: skip
+def test_policy_messages_name_the_setting(
+    policy: WritePolicy, check: Callable[[WritePolicy], None], code: str, message: str
+) -> None:
+    """The text tells the user (and the model) which setting to change; mutation runs showed no test held it, so
+    a replaced message survived or not depending on which tests mutmut picked."""
+    with pytest.raises(TrackwrightError) as refused:
+        check(policy)
+    assert (refused.value.code, refused.value.message) == (code, message)

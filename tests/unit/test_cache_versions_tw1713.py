@@ -30,6 +30,8 @@ def sources_sha256(kind: str) -> str:
 def test_a_changed_analysis_module_needs_a_version_bump() -> None:
     """When this fails: if the change can alter results, bump ANALYSIS_VERSIONS[kind]; then record the new
     hash and version in tests/unit/analysis_versions.json (both, in the same commit)."""
+    if "mutants" in Path(cache_module.__file__).parts:  # TW-1720: mutmut rewrites every source it mutates
+        pytest.skip("under mutation testing the sources are rewritten, so their hashes cannot match")
     recorded = json.loads(RECORDED.read_text(encoding="utf-8"))
     assert set(recorded) == set(ANALYSIS_VERSIONS) == set(ANALYSIS_SOURCES)
     for kind, entry in recorded.items():

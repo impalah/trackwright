@@ -129,6 +129,9 @@ dev = [
 
 # Mutation testing (TW-1410): `make mutation` runs mutmut through `uv run --with` (no project dependency).
 [tool.mutmut]
+# TW-1720: the modules of the review's mutation plan, in its order (safety first, then analysis). Kept out on
+# purpose: server.py (the spy test of TW-1701 covers it), fake/, coremidi.py, transport.py, cli.py, launcher.py,
+# installer.py. scripts/mutation.py groups the results by module and checks them against the baseline.
 source_paths = [
     "src/trackwright/protocol.py",
     "src/trackwright/core/policy.py",
@@ -136,22 +139,39 @@ source_paths = [
     "src/trackwright/ops.py",
     "src/trackwright/host.py",
     "src/trackwright/hostport.py",
+    "src/trackwright/workspace.py",
+    "src/trackwright/renders.py",
+    "src/trackwright/profiles.py",
+    "src/trackwright/library.py",
+    "src/trackwright/core/importing.py",
+    "src/trackwright/core/analyzing.py",
+    "src/trackwright/analysis/cache.py",
+    "src/trackwright/core/timefmt.py",
+    "src/trackwright/core/ranges.py",
+    "src/trackwright/core/writing.py",
+    "src/trackwright/core/base.py",
+    "src/trackwright/core/exporting.py",
+    "src/trackwright/core/rendering.py",
+    "src/trackwright/core/qc.py",
+    "src/trackwright/analysis/qc.py",
+    "src/trackwright/analysis/delivery.py",
+    "src/trackwright/analysis/detect.py",
+    "src/trackwright/analysis/leveling.py",
+    "src/trackwright/analysis/ducking.py",
+    "src/trackwright/analysis/speech.py",
+    "src/trackwright/analysis/loudness.py",
 ]
-pytest_add_cli_args_test_selection = [
-    "tests/unit/test_protocol.py",
-    "tests/unit/test_protocol_properties.py",
-    "tests/unit/test_core_basics.py",
-    "tests/unit/test_write_policy_tw1401.py",
-    "tests/unit/test_host.py",
-    "tests/unit/test_service_writing.py",
-    "tests/unit/test_service_commands.py",
-    "tests/unit/test_service_ranges.py",
-    "tests/unit/test_service_saving.py",
-    "tests/unit/test_mutation_edges.py",
-    "tests/unit/test_mutation_host.py",
-    "tests/unit/test_session_pinning_tw1402.py",
-    "tests/unit/test_analysis_policy_tw1502.py",
-    "tests/unit/test_autostart_wait_tw1509.py",
+# mutmut maps every test to the functions it reaches and runs only those for each mutant, so the whole unit
+# suite is selected: a module tested from another file (credits_of from the effects tests) is still reached.
+pytest_add_cli_args_test_selection = ["tests/unit"]
+# The documentation and plugin tests read these from the repository; mutmut runs in a copy (mutants/).
+also_copy = [
+    "src", "tests", ".claude-plugin", ".github", "docs", "experiments", "plugins", "scripts", "CHANGELOG.md", "CHANGELOG.es.md",
+    "CLAUDE.md", "CONTRIBUTING.md", "CONTRIBUTING.es.md", "LICENSE", "Makefile", "README.md", "README.es.md",
+    "SECURITY.md", "SECURITY.es.md", "uv.lock",
 ]
-pytest_add_cli_args = ["-p", "no:cacheprovider", "-q", "-x"]
-also_copy = ["src", "tests", "docs", "README.md", "README.es.md", "CHANGELOG.md", "CHANGELOG.es.md", "CLAUDE.md", "LICENSE"]
+# The real CoreMIDI test creates system ports, which fails in mutmut's workers (OSStatus -2); coremidi.py is
+# not mutated, so nothing is lost.
+pytest_add_cli_args = [
+    "-p", "no:cacheprovider", "-q", "-x", "--deselect", "tests/unit/test_coremidi.py::test_real_coremidi_loopback",
+]

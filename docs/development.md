@@ -136,14 +136,15 @@ Analyses read audio only through `analysis/frames.py` (TW-1715): `iter_blocks` c
 
 ## Mutation testing
 
-`make mutation` runs mutmut 3 (through `uv run --with`, not a project dependency) on the safety modules listed in `[tool.mutmut]` of `pyproject.toml`: `protocol`, `core/policy`, `core/refs`, `ops`, `host` and `hostport`. It takes a couple of minutes; run it before a release, not on every push. Then:
+`make mutation` runs mutmut 3 (through `uv run --with`, not a project dependency) on the 27 modules listed in `[tool.mutmut]` of `pyproject.toml` (TW-1720: the transport, the policy, the workspace and renders, the Cubase tools and the analysis; kept out: `server.py`, `fake/`, `coremidi.py`, `transport.py`, `cli.py`, `launcher.py`, `installer.py`), through `scripts/mutation.py`. The whole set takes about half an hour on 8 workers; `uv run python scripts/mutation.py run --group <group>` runs one of the five groups, and `--changed origin/main` only the modules a branch changed. The [Mutation workflow](../.github/workflows/mutation.yml) runs the five groups in parallel every night and on demand, and the changed modules on every pull request.
 
-- `uv run --with mutmut==3.8.1 mutmut results` lists the surviving mutants; `mutmut show <name>` shows one;
-- a survivor that changes behavior needs a test (see `tests/unit/test_mutation_edges.py` and `test_mutation_host.py`); one that only changes a message text, a log argument or something equivalent in Python is recorded as such;
-- a new test file for one of these modules must be added to `pytest_add_cli_args_test_selection`, or mutmut does not run it: in 0.5.0 the tests of TW-1502 and TW-1509 were missing and the score looked like 82 % instead of 87 %;
-- tests that start subprocesses or real sockets (`test_launcher.py`, `test_bridge.py`, `test_robustness_tw1405.py`) crash mutmut's workers: keep them out of `pytest_add_cli_args_test_selection`.
+The check fails on a survivor that is not in `tests/mutation_baseline.txt`, or on a module under its floor in `tests/mutation_thresholds.toml`. The floors are a ratchet agreed after the first full run (2026-12-15): each module's rate then, rounded down (from 69 % in `core/qc` and `core/writing` to 98 % in `core/timefmt`). The review's targets, 85 % for the safety modules and 75 % for the analysis modules, are the goal, not yet the floor. Mutants tagged `[message]` (an error or note text changed) are left out of the rate. Then:
 
-Goal: at least 85 % of the mutants killed in these modules. The scores of each run are in the verification log.
+- `uv run --with mutmut==3.8.1 mutmut show <name>` shows a mutant;
+- a survivor that changes behavior needs a test (see `tests/unit/test_mutation_edges.py` and `test_mutation_host.py`); one that only changes a message text, a log argument or something equivalent in Python is recorded as such in the baseline (`[message]`, `[string]`, `[equivalent]`);
+- after killing survivors, `uv run python scripts/mutation.py baseline` rewrites the baseline (keeping the reasons already written) and raises the floors; it never lowers one. A change to a mutated function renumbers its mutants, so they show up as new survivors: run `baseline` and review the ones tagged `[unreviewed] new survivor`;
+- the 2,388 survivors of the first run are in the baseline by the category their diff falls in, found by a script, not reviewed one by one: 368 `[message]`, 567 `[string]`, 1,453 `[unreviewed]`;
+- the whole unit suite is selected (mutmut runs only the tests that reach each mutated function); the real CoreMIDI test is deselected, because creating system MIDI ports fails in mutmut's workers (`OSStatus -2`), and the analysis-version guard skips itself, because mutmut rewrites the sources it hashes.
 
 ## Releasing a version
 

@@ -48,10 +48,9 @@ test-integration-write: ## Reversible write tests on TEST_TRACK (default POC-TES
 
 check: lint format-check typecheck test-cov ## Every quality gate (same as scripts/check.sh)
 
-mutation: ## Mutation testing of the safety modules (mutmut, minutes; see [tool.mutmut])
+mutation: ## Mutation testing as in CI: every module of [tool.mutmut], checked against the baseline (TW-1720)
 	rm -rf mutants
-	$(UV) run --with mutmut==3.8.1 mutmut run --max-children 4
-	$(UV) run --with mutmut==3.8.1 mutmut results
+	$(UV) run python scripts/mutation.py run --max-children 6
 
 # ------------------------------------------------------------------ packaging
 build: ## Build the wheel and the sdist in dist/ (replaces the previous ones)

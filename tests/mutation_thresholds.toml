@@ -1,0 +1,27 @@
+# Kill-rate floors (TW-1720): see scripts/mutation.py; only ever raised.
+"trackwright.analysis.cache" = 82
+"trackwright.analysis.delivery" = 84
+"trackwright.analysis.detect" = 91
+"trackwright.analysis.ducking" = 79
+"trackwright.analysis.leveling" = 84
+"trackwright.analysis.loudness" = 83
+"trackwright.analysis.qc" = 79
+"trackwright.analysis.speech" = 80
+"trackwright.core.analyzing" = 79
+"trackwright.core.base" = 76
+"trackwright.core.exporting" = 86
+"trackwright.core.importing" = 78
+"trackwright.core.policy" = 96
+"trackwright.core.qc" = 69
+"trackwright.core.ranges" = 83
+"trackwright.core.refs" = 89
+"trackwright.core.rendering" = 78
+"trackwright.core.timefmt" = 98
+"trackwright.core.writing" = 69
+"trackwright.host" = 87
+"trackwright.hostport" = 97
+"trackwright.library" = 72
+"trackwright.profiles" = 75
+"trackwright.protocol" = 97
+"trackwright.renders" = 80
+"trackwright.workspace" = 70

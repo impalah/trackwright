@@ -283,7 +283,12 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1720 Mutation testing for the new modules, in CI
 
-- **Status:** pending
+- **Status:** done, with floors as a ratchet (2026-12-15; the user chose the ratchet over reaching 85/75 now).
+  1. `[tool.mutmut]` covers the 27 modules of the plan, in its order; the whole unit suite is selected, since mutmut runs only the tests that reach each mutated function (so a module tested from another file is reached). Needed for that: `also_copy` with the files the documentation and plugin tests read, the real CoreMIDI test deselected (creating system MIDI ports fails in mutmut's workers, `OSStatus -2`), and the analysis-version guard of TW-1713 skipping itself inside `mutants/`, where the sources it hashes are rewritten.
+  2. First full run: about 11,000 mutants, 28 min on 8 workers; 2,388 survived. A script classified them by their diff: 368 only change an error or note text (`[message]`, left out of the rate), 567 only another string (`[string]`, often equivalent), 1,453 change logic (`[unreviewed]`). They are in `tests/mutation_baseline.txt` with that category; they were not reviewed one by one. Rates without the message mutants: from 69 % (`core/qc`, `core/writing`) to 98 % (`core/timefmt`); about 6 of the 27 modules reach the review's 85/75 %. Killed now: the pilot's `State.find` (`and` → `or`; the pilot's temporary-folder survivor in `render_file` was already killed by TW-1708), and the policy messages, which a group run showed survived or not depending on which tests mutmut picked (`test_mutation_edges.py` asserts all seven; `core/policy` went from 81 % to 96 %, and its floor with it).
+  3. `scripts/mutation.py` (`run`, `run --group`, `run --changed BASE`, `check`, `baseline`) and `.github/workflows/mutation.yml`: nightly and on demand, five groups in parallel (`ipc`, `files`, `core-edits`, `core-tools`, `analysis`) with a 60-min cap each; on pull requests, only the changed modules. The job fails on a survivor not in the baseline or a module under its floor in `tests/mutation_thresholds.toml`: each module's rate in the first run, rounded down; `baseline` only ever raises a floor. The `ipc` group was run end to end locally (3 min on 8 workers); the workflow itself has not run on GitHub yet.
+  4. `make mutation` runs the whole set through the same script. `tests/unit/test_mutation_config.py` keeps the groups, the workflow matrix, the floors and the baseline categories consistent. `docs/development.md` rewritten.
+  - **Follow-up:** raising the floors toward 85/75, module by module, starting with `core/qc`, `core/writing` and `core/base`, needs its own issues.
 - **Priority:** 4
 - **Findings:** R-02 and the review's mutation plan.
 - **Scope:**
