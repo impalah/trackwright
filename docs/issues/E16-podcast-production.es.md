@@ -271,7 +271,7 @@ Las mismas que en E14 y E15: un test que falla antes de cada corrección; docume
 
 ### TW-1634 Documentación y publicación
 
-- **Estado:** pendiente
+- **Estado:** hecho en parte (2026-12-15). **Publicado en la 0.5.1** (en PyPI por el usuario, etiqueta `v0.5.1` en `4de00a8`): el plugin fija `trackwright==0.5.1` y el registro de cambios cubre de TW-1606 a TW-1624 en ambos idiomas. Se publicó antes de verificar todas las skills en un episodio real, a petición del usuario; el registro de cambios solo dice que el script 1.6.2/1.6.3 no se ha comprobado en Cubase. **No hecho:** el capítulo del manual «Skills de producción de podcast» (el capítulo 6 solo nombra cada skill una vez), y el README, que también es la página de PyPI, sigue listando solo `podcast-silence-trim` y `noise-gate` entre las skills.
 - **Alcance:** un capítulo del manual «Skills de producción de podcast» en ambos idiomas, README, registro de cambios y una publicación cuando las skills de cada fase estén verificadas (cada fase se puede publicar por separado).
 
 ## Fuera de alcance
