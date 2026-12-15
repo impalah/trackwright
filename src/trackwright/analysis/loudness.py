@@ -10,9 +10,9 @@
 - **True peak:** the signal oversampled 4x (polyphase FIR) and its largest absolute value, in dBTP.
 
 The file is read in blocks: memory grows with the number of 100 ms steps, not with the samples. Channel
-weights: for six channels, 1.0 for the front channels, 0 for LFE and 1.41 for the surround channels in the
-usual 5.1 order; any other layout weighs every channel 1.0 (TW-1715); a mono file is measured as one channel
-(it reads 3 dB lower than the same signal on two channels).
+weights: 1.0 for the front channels, 0 for LFE and 1.41 for the surround channels, for six channels in the
+usual 5.1 order and five in the 5.0 order; any other layout weighs every channel 1.0 (TW-1715); a mono file
+is measured as one channel (it reads 3 dB lower than the same signal on two channels).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ LRA_RELATIVE_GATE = -20.0
 OVERSAMPLE = 4
 READ_SECONDS = 10.0
 SURROUND_WEIGHTS = (1.0, 1.0, 1.0, 0.0, 1.41, 1.41)  # L R C LFE Ls Rs
+LFE = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,11 +59,14 @@ class Loudness:
 
 
 def channel_weights(channels: int) -> npt.NDArray[np.float64]:
-    """BS.1770 weights by position. TW-1715 (A-10): a file does not say where its channels go, so the 5.1 weights
-    (L R C LFE Ls Rs) apply only to six channels; any other layout weighs every channel 1.0 (in quad, the
+    """BS.1770 weights by position. TW-1715 (A-10): a file does not say where its channels go, so the surround
+    weights follow the usual order only where it is unambiguous: six channels are 5.1 (L R C LFE Ls Rs), five
+    are 5.0 (L R C Ls Rs, as in EBU Tech 3341 case 6); any other layout weighs every channel 1.0 (in quad, the
     fourth channel was taken for an LFE and left out)."""
     if channels == len(SURROUND_WEIGHTS):
         return np.array(SURROUND_WEIGHTS)
+    if channels == len(SURROUND_WEIGHTS) - 1:
+        return np.array([w for i, w in enumerate(SURROUND_WEIGHTS) if i != LFE])
     return np.ones(channels)
 
 

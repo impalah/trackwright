@@ -107,9 +107,9 @@ def tone(channels: int, rate: int = 48000) -> npt.NDArray[np.float64]:
     return np.column_stack([x] * channels)
 
 
-@pytest.mark.parametrize(("channels", "weight"), [(1, 1.0), (3, 3.0), (4, 4.0), (5, 5.0), (6, 5.82)])
+@pytest.mark.parametrize(("channels", "weight"), [(1, 1.0), (3, 3.0), (4, 4.0), (5, 5.82), (6, 5.82), (7, 7.0)])
 def test_channel_weights_by_layout(tmp_path: Path, channels: int, weight: float) -> None:
-    """The same tone on every channel: 5.1 weights only for six channels, 1.0 each otherwise (A-10)."""
+    """The same tone on every channel: 5.1 weights for six channels, 5.0 for five, 1.0 each otherwise (A-10)."""
     one = tmp_path / "mono.wav"
     sf.write(one, tone(1), 48000, subtype="FLOAT")
     many = tmp_path / f"c{channels}.wav"
@@ -118,6 +118,22 @@ def test_channel_weights_by_layout(tmp_path: Path, channels: int, weight: float)
     assert mono is not None
     assert wide is not None
     assert wide - mono == pytest.approx(10 * math.log10(weight), abs=0.02)
+
+
+@pytest.mark.parametrize("lfe", [False, True])
+def test_tech3341_case_6_surround(tmp_path: Path, lfe: bool) -> None:
+    """1 kHz sines: L and R at -28 dBFS, C at -24, Ls and Rs at -30: integrated -23.0 LUFS (5.0, and 5.1 with
+    a silent LFE). From the channel powers: (2 x 10^-2.8 + 10^-2.4 + 2 x 1.41 x 10^-3) / 2 is -23.02 LUFS."""
+    rate = 48000
+    t = np.arange(20 * rate) / rate
+
+    def at(dbfs: float) -> npt.NDArray[np.float64]:
+        return np.asarray(10 ** (dbfs / 20) * np.sin(2 * np.pi * 1000 * t), dtype=np.float64)
+
+    columns = [at(-28), at(-28), at(-24), *([np.zeros(len(t))] if lfe else []), at(-30), at(-30)]
+    path = tmp_path / "surround.wav"
+    sf.write(path, np.column_stack(columns), rate, subtype="FLOAT")
+    assert measure_loudness(path).integrated_lufs == pytest.approx(-23.0, abs=0.1)
 
 
 def test_frames_are_exact_and_the_framer_keeps_the_rest(tmp_path: Path) -> None:

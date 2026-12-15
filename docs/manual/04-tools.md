@@ -411,7 +411,7 @@ Loudness as delivery specifications state it, measured as ITU-R BS.1770 and EBU 
   | `loudness_range_lu` | Loudness range (EBU Tech 3342): spread of the short-term values between their 10th and 95th percentiles. `null` under about 3 s. |
   | `sample_peak_dbfs`, `true_peak_dbtp` | The largest sample, and the peak of the signal oversampled 4× (what a ceiling such as −1 dBTP refers to). |
 - **Mono files** are measured as one channel: they read 3 dB lower than the same signal on two channels (a note says so).
-- **Channel weights** (TW-1715): a file does not say where its channels go, so the 5.1 weights of BS.1770 (L R C LFE Ls Rs: 1, 1, 1, 0, 1.41, 1.41) apply only to six channels; any other layout weighs every channel 1.0.
+- **Channel weights** (TW-1715): a file does not say where its channels go, so the weights of BS.1770 (L R C LFE Ls Rs: 1, 1, 1, 0, 1.41, 1.41) apply where the usual order is unambiguous: six channels are 5.1 and five are 5.0 (L R C Ls Rs); any other layout weighs every channel 1.0.
 - **Checked against** the test signals of EBU Tech 3341 (integrated loudness, gating; ±0.1 LU) and Tech 3342 (loudness range; ±1 LU), the coefficient tables of BS.1770 at 48 kHz, and an independent implementation (pyloudnorm, ±0.1 LU).
 - **Errors:** `ANALYSIS_DISABLED`, `TOO_LONG`, `NOT_FOUND`, `BAD_AUDIO`, `BAD_REQUEST`.
 

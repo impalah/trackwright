@@ -25,7 +25,7 @@ from trackwright.workspace import atomic_write, file_lock
 
 HASHES = "hashes.json"
 CACHE_VERSION = 1
-ANALYSIS_VERSIONS = {"silences": 2, "speech": 2, "loudness": 2, "music": 3}
+ANALYSIS_VERSIONS = {"silences": 2, "speech": 2, "loudness": 3, "music": 3}
 """TW-1713 (D-10): bump a kind's version whenever its results change (an algorithm, a default, a constant):
 results cached by an older version are then never served. ``tests/unit/test_cache_versions_tw1713.py`` fails when
 a module an analysis depends on changes without a bump here."""

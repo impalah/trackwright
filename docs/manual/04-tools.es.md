@@ -411,7 +411,7 @@ La sonoridad tal como la piden las especificaciones de entrega, medida como la d
   | `loudness_range_lu` | Rango de sonoridad (EBU Tech 3342): dispersión de los valores a corto plazo entre sus percentiles 10 y 95. `null` por debajo de unos 3 s. |
   | `sample_peak_dbfs`, `true_peak_dbtp` | La muestra más alta, y el pico de la señal sobremuestreada 4× (a lo que se refiere un techo como −1 dBTP). |
 - **Los archivos mono** se miden como un solo canal: dan 3 dB menos que la misma señal en dos canales (una nota lo indica).
-- **Pesos de canal** (TW-1715): un archivo no dice adónde va cada canal, así que los pesos 5.1 de BS.1770 (L R C LFE Ls Rs: 1, 1, 1, 0, 1,41, 1,41) solo se aplican a seis canales; cualquier otra disposición pesa cada canal 1,0.
+- **Pesos de canal** (TW-1715): un archivo no dice adónde va cada canal, así que los pesos de BS.1770 (L R C LFE Ls Rs: 1, 1, 1, 0, 1,41, 1,41) se aplican donde el orden habitual no deja dudas: seis canales son 5.1 y cinco son 5.0 (L R C Ls Rs); cualquier otra disposición pesa cada canal 1,0.
 - **Comprobado con** las señales de prueba de EBU Tech 3341 (sonoridad integrada, puertas; ±0,1 LU) y Tech 3342 (rango de sonoridad; ±1 LU), las tablas de coeficientes de BS.1770 a 48 kHz y una implementación independiente (pyloudnorm, ±0,1 LU).
 - **Errores:** `ANALYSIS_DISABLED`, `TOO_LONG`, `NOT_FOUND`, `BAD_AUDIO`, `BAD_REQUEST`.
 
