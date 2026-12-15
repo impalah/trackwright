@@ -27,7 +27,7 @@ Las fases 1 y 2 deberían publicarse antes de la publicación de E16 (TW-1634): 
 
 ### TW-1701 Test de contrato: toda herramienta transmite sus argumentos
 
-- **Estado:** pendiente
+- **Estado:** hecho (2026-12-15): `tests/contract/test_tool_forwarding_tw1701.py`. Un servicio espía liga cada llamada registrada a la firma del método real; cada herramienta se llama con valores distintos por argumento, un argumento con el mismo nombre debe llegar sin cambios y cualquier otro debe cambiar la llamada; `dry_run` llega al servicio con el valor por defecto del esquema (true, salvo `cubase_set_position` por la decisión de TW-1401) y como false cuando se da. `server.py` al 100 %. Comprobado a mano que falla con `dry_run=False` en `cubase_plugin_preset` y `cubase_preview`, con `start`/`end` intercambiados en `cubase_track_edges`, con `offset`/`limit` intercambiados y con un `top` perdido. El punto 4 (ninguna herramienta de solo lectura escribe archivos) pasa a TW-1711, que decide la anotación de `cubase_final_qc`
 - **Prioridad:** 1 (la primera: es la red de seguridad del resto de la épica)
 - **Hallazgos:** T-01; la parte de anotaciones de D-12.
 - **Alcance:**

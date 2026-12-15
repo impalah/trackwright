@@ -27,7 +27,7 @@ Phases 1 and 2 should be released before the release of E16 (TW-1634): the podca
 
 ### TW-1701 Contract test: every tool forwards its arguments
 
-- **Status:** pending
+- **Status:** done (2026-12-15): `tests/contract/test_tool_forwarding_tw1701.py`. A spy service binds every recorded call to the real method's signature; each tool is called with values distinct per argument, an argument with the same name must arrive unchanged and any other must change the call; `dry_run` reaches the service as the schema default (true, except `cubase_set_position` by TW-1401's decision) and as false when given. `server.py` at 100 %. Checked by hand that it fails on `dry_run=False` in `cubase_plugin_preset` and `cubase_preview`, on `start`/`end` swapped in `cubase_track_edges`, on `offset`/`limit` swapped and on a dropped `top`. Point 4 (no read-only tool writes files) moves to TW-1711, which decides the annotation of `cubase_final_qc`
 - **Priority:** 1 (first: it is the safety net for the rest of the epic)
 - **Findings:** T-01; the annotation part of D-12.
 - **Scope:**
