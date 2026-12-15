@@ -208,7 +208,7 @@ def _warnings(
                                measured=f"longest {longest[0].seconds:.1f} s",
                                at=[clock.text(s.start) for s in pauses[:MAX_LISTED]]))  # fmt: skip
         moments += [clock.moment(s.start, f"pause of {s.seconds:.1f} s") for s in longest[:5]]
-    changes = level_changes(loud.short_term, loud.integrated_lufs, jump_lu=jump_lu)[:MAX_LISTED]
+    changes = level_changes(loud.short_term, loud.integrated_lufs, step=loud.step_seconds, jump_lu=jump_lu)[:MAX_LISTED]
     if changes:
         title = f"{_count(len(changes), 'level change')} of {jump_lu:g} LU or more between 10 s sections"
         items.append(QcItemOut(id="level_changes", kind="warning", status="warn", title=title,
@@ -279,7 +279,7 @@ class QualityMixin(ProfilesMixin, AnalyzingMixin, ReadingMixin):
         items += [QcItemOut(id=item_id, kind="manual", status="info", title=title) for item_id, title in MANUAL]
         moments.insert(0, clock.moment(0.0, "the start"))
         moments.append(clock.moment(max(0.0, info.seconds - EDGE_LISTEN), "the end"))
-        loudest = loudest_moment(loud.short_term)
+        loudest = loudest_moment(loud.short_term, step=loud.step_seconds)
         if loudest is not None:
             moments.append(clock.moment(loudest, "the loudest 3 s"))
         moments = merge_moments(moments)

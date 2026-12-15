@@ -27,7 +27,7 @@ from trackwright.analysis import (
 )
 from trackwright.analysis.cache import AnalysisCache, FileIdentity, cache_key, load_cached
 from trackwright.analysis.detect import threshold
-from trackwright.analysis.reader import SILENT_DB
+from trackwright.analysis.dsp import SILENT_DB
 from trackwright.analysis.speech import SpeechCriteria, detect_speech
 from trackwright.core.base import ServiceBase
 from trackwright.core.models import (
@@ -124,7 +124,7 @@ class AnalyzingMixin(ServiceBase):
         notes = []
         if used is None:
             notes.append(
-                "no contrast between the quietest and loudest parts: only digital silence (exact zeros) was "
+                "no contrast between the quietest and loudest parts: only digital silence (under -120 dBFS) was "
                 "counted; give threshold_db to use an absolute threshold"
             )
         notes.append("levels are those of the export (pan law, faders and inserts included), not of the source file")

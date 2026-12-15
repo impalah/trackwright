@@ -82,23 +82,23 @@ def test_level_changes_between_sections() -> None:
     series = np.full(steps, -20.0)
     series[300:] = -30.0  # 10 LU quieter from about 30 s
     series[100:110] = -80.0  # a pause: does not count
-    changes = level_changes(series, -22.0, jump_lu=6.0)
+    changes = level_changes(series, -22.0, step=0.1, jump_lu=6.0)
     assert [(c.at, c.before_lufs, c.after_lufs) for c in changes] == [(30.0, -20.0, -30.0)]
     assert changes[0].change_lu == -10.0
-    assert level_changes(series, -22.0, jump_lu=12.0) == []
+    assert level_changes(series, -22.0, step=0.1, jump_lu=12.0) == []
     paused = np.full(200, -20.0)
     paused[100:] = -np.inf  # the second section is mostly digital silence: no level, no change
-    assert section_levels(paused, -20.0)[1] is None
-    assert level_changes(paused, -20.0) == []
-    assert section_levels(np.zeros(0), -20.0) == []
-    assert section_levels(series, None) == []
+    assert section_levels(paused, -20.0, step=0.1)[1] is None
+    assert level_changes(paused, -20.0, step=0.1) == []
+    assert section_levels(np.zeros(0), -20.0, step=0.1) == []
+    assert section_levels(series, None, step=0.1) == []
 
 
 def test_loudest_codec_and_bitrate() -> None:
     series = np.array([-30.0, -10.0, -np.inf, -20.0])
-    assert loudest_moment(series) == pytest.approx(0.1 + 1.5)
-    assert loudest_moment(np.full(3, -np.inf)) is None
-    assert loudest_moment(np.zeros(0)) is None
+    assert loudest_moment(series, step=0.1) == pytest.approx(0.1 + 1.5)
+    assert loudest_moment(np.full(3, -np.inf), step=0.1) is None
+    assert loudest_moment(np.zeros(0), step=0.1) is None
     assert [codec_of(Path(f"a{s}")) for s in (".WAV", ".mp3", ".m4a", ".xyz")] == ["wav", "mp3", "aac", None]
     assert bitrate_kbps(1_600_000, 100.0, "mp3") == 128.0
     assert bitrate_kbps(1_600_000, 100.0, "wav") is None

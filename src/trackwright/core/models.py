@@ -887,7 +887,7 @@ class SilenceOut(_Out):
     end_seconds: float
     seconds: float
     level_db: float | None = Field(description="mean level of the span in dBFS; null for exact digital silence")
-    digital: bool = Field(description="the whole span is exact zeros (no audio there in the project)")
+    digital: bool = Field(description="the whole span is digital silence, under -120 dBFS (no audio there)")
 
 
 class AnalysisOut(_Out):

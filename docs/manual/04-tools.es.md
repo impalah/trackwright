@@ -69,6 +69,7 @@ Los errores llegan como error de herramienta, con el formato `CÓDIGO: mensaje |
 | `EXPIRED` | Script 1.6.2 o posterior: la petición seguía esperando en la cola del script cuando quien la envió dejó de esperar (por ejemplo mientras un diálogo bloqueaba Cubase), así que el script **no la ejecutó** (`outcome: not_executed`). Lee el estado y vuelve a ejecutar la herramienta si hace falta. |
 | `WRITES_DISABLED`, `NOT_ALLOWED` | La configuración no permite esa escritura. |
 | `ANALYSIS_DISABLED`, `TOO_LONG` | La configuración no permite leer audio, o el archivo es más largo de lo permitido. |
+| `BAD_AUDIO` | El archivo no es audio que soundfile sepa leer, no se pudo leer hasta el final o (TW-1715) tiene una muestra que no es un número (NaN o infinita): `details.seconds` dice dónde está la primera. Sobre un archivo así no se mide nada. |
 | `WORKSPACE_DISABLED` | La configuración no permite escribir la carpeta `Trackwright/` del proyecto. |
 | `TRACK_NOT_FOUND`, `TRACK_AMBIGUOUS`, `NO_SELECTION` | No se puede resolver la pista. |
 | `INVALID_OBJECT` | El objeto ya no existe (por ejemplo, se borró en Cubase). |
@@ -410,6 +411,7 @@ La sonoridad tal como la piden las especificaciones de entrega, medida como la d
   | `loudness_range_lu` | Rango de sonoridad (EBU Tech 3342): dispersión de los valores a corto plazo entre sus percentiles 10 y 95. `null` por debajo de unos 3 s. |
   | `sample_peak_dbfs`, `true_peak_dbtp` | La muestra más alta, y el pico de la señal sobremuestreada 4× (a lo que se refiere un techo como −1 dBTP). |
 - **Los archivos mono** se miden como un solo canal: dan 3 dB menos que la misma señal en dos canales (una nota lo indica).
+- **Pesos de canal** (TW-1715): un archivo no dice adónde va cada canal, así que los pesos 5.1 de BS.1770 (L R C LFE Ls Rs: 1, 1, 1, 0, 1,41, 1,41) solo se aplican a seis canales; cualquier otra disposición pesa cada canal 1,0.
 - **Comprobado con** las señales de prueba de EBU Tech 3341 (sonoridad integrada, puertas; ±0,1 LU) y Tech 3342 (rango de sonoridad; ±1 LU), las tablas de coeficientes de BS.1770 a 48 kHz y una implementación independiente (pyloudnorm, ±0,1 LU).
 - **Errores:** `ANALYSIS_DISABLED`, `TOO_LONG`, `NOT_FOUND`, `BAD_AUDIO`, `BAD_REQUEST`.
 
@@ -492,6 +494,7 @@ Un archivo corto para escuchar antes de cambiar el proyecto (TW-1615): hasta 8 e
 Diagnostica una grabación de voz (TW-1623), sin tratar nada.
 
 - **Entrada:** `file` (la exportación de **una sola pista de voz**) y `start` (el inicio de su rango, para que los tiempos sean de proyecto).
+- **Frecuencias de muestreo bajas** (TW-1715): una banda por encima de la mitad de la frecuencia del archivo no existe en él: a 8 kHz `sibilance` (5–10 kHz) no se puede medir, y a 6 kHz o menos tampoco `clicks` (por encima de 3 kHz); esos hallazgos llevan `measurable: "no"` y dicen por qué, y el espectro da null en esas bandas.
 - **Cómo:** una pasada en bloques de 30 s (un episodio de 46 minutos en unos 5 s), con las regiones de habla de la voz. Cada hallazgo tiene `detected`, `severity` (`none`, `mild`, `moderate`, `strong`), una `confidence` (de 0 a 1: cuánto lo sostienen los datos, no lo grave que es), `measures`, `times` (dónde escuchar, los más fuertes primero, hasta 20) y una `note`:
   - **`spectrum`:** el espectro de habla a largo plazo en seis bandas (retumbe 20–80 Hz, graves, cuerpo, presencia, sibilancia 4–10 kHz, aire), en dB respecto al total (`rumble_db`…) y como niveles absolutos (`rumble_dbfs`…, dBFS RMS: un seno a fondo de escala es −3), para comparar banda a banda el antes y el después de una limpieza;
   - **`hum`:** picos en 50 o 60 Hz y cinco armónicos frente al espectro 5–15 Hz a su alrededor, medidos en las pausas (tramos de 0,68 s), con la prominencia de cada armónico (`h1_db`…`h6_db`) y su propio nivel (`h1_dbfs`…`h6_dbfs`): una limpieza necesita los dos, porque un armónico que destaca 30 dB sobre un casi silencio puede ser inaudible; sin pausas suficientemente largas, medidos sobre todo, y entonces la fundamental de la red tiene que destacar por sí misma (los armónicos de una voz también hacen picos);
@@ -599,7 +602,7 @@ La API de Cubase no puede leer lo que contiene una pista, así que los silencios
   - `file`: ruta absoluta (WAV, AIFF, FLAC u Ogg).
   - `start`: tiempo del proyecto de la primera muestra del archivo, en segundos (`"2"`, `"0:00:02.000"`); `"0"` por defecto.
   - `min_seconds` (2), `above_floor_db` (10), `threshold_db` (ninguno), `padding_seconds` (0,25), `merge_gap_seconds` (0,05: más corto que una sílaba, para que la voz nunca se tome por un ruido breve), `offset` y `limit` (100, como mucho 500).
-- **Cómo mide:** el nivel RMS de cada ventana de 20 ms, con todos los canales a la vez. El ruido de fondo es el percentil 10 de esos niveles, sin contar el silencio digital (los ceros exactos que tiene una exportación antes y después de los eventos). Un silencio es un tramo por debajo del umbral que dura al menos `min_seconds`; los ruidos más cortos que `merge_gap_seconds` dentro de él no lo rompen, y se conserva `padding_seconds` a cada lado para no cortar palabras (no en los extremos del archivo).
+- **Cómo mide:** el nivel RMS de cada ventana de 20 ms, con todos los canales a la vez. El ruido de fondo es el percentil 10 de esos niveles, sin contar el silencio digital (ventanas por debajo de −120 dBFS: lo que tiene una exportación antes y después de los eventos, TW-1616). Un silencio es un tramo por debajo del umbral que dura al menos `min_seconds`; los ruidos más cortos que `merge_gap_seconds` dentro de él no lo rompen, y se conserva `padding_seconds` a cada lado para no cortar palabras (no en los extremos del archivo).
 - **Umbral:** ruido de fondo + `above_floor_db`, que no depende de los faders ni de la ley de panorama (una pista mono centrada se exporta 3 dB más baja). Solo si queda por debajo del nivel del sonido (percentil 90); si no, solo cuenta el silencio digital, y una nota lo indica. `threshold_db` da en su lugar un valor absoluto en dBFS.
 - **Salida:** formato, frecuencia de muestreo, canales y duración; `noise_floor_db`, `threshold_db`, `peak_db`, `rms_db`; `silences` en tiempo del proyecto (`start`, `end`, sus valores en segundos, `seconds`, `level_db`, `digital`), `total` y `total_seconds`. Los niveles son los de la exportación, no los del archivo de origen.
 - **Solo lee el archivo:** no se envía nada a Cubase, y solo se devuelven las medidas.

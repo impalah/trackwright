@@ -126,7 +126,7 @@ def test_bad_criteria_and_read_errors(tmp_path: Path, monkeypatch: pytest.Monkey
         yield np.zeros((1600, 1))
         raise RuntimeError("unexpected end of file")
 
-    monkeypatch.setattr("trackwright.analysis.speech.sf.blocks", broken)
+    monkeypatch.setattr("trackwright.analysis.frames.sf.blocks", broken)
     with pytest.raises(PreconditionFailedError) as read:
         detect_speech(path)
     assert read.value.code == "BAD_AUDIO"

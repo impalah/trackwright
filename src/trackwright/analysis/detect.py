@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from trackwright.analysis.reader import SILENT_DB, Levels
+from trackwright.analysis.dsp import SILENT_DB
+from trackwright.analysis.reader import Levels
 from trackwright.errors import PreconditionFailedError
 
 FLOOR_PERCENTILE = 10.0

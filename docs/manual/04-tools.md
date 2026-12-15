@@ -70,6 +70,7 @@ Errors arrive as tool errors, in the format `CODE: message | details: {...}`. Th
 | `WRITES_DISABLED`, `NOT_ALLOWED` | The configuration does not allow that write. |
 | `ANALYSIS_DISABLED`, `TOO_LONG` | The configuration does not allow reading audio, or the file is longer than allowed. |
 | `WORKSPACE_DISABLED` | The configuration does not allow writing the project's `Trackwright/` folder. |
+| `BAD_AUDIO` | The file is not audio soundfile can read, could not be read to the end, or (TW-1715) holds a sample that is not a number (NaN or infinite): `details.seconds` says where the first one is. Nothing is measured on such a file. |
 | `TRACK_NOT_FOUND`, `TRACK_AMBIGUOUS`, `NO_SELECTION` | The track cannot be resolved. |
 | `INVALID_OBJECT` | The object no longer exists (for example, it was removed in Cubase). |
 | `CANNOT_PERFORM` | Cubase says the command cannot be run right now. |
@@ -410,6 +411,7 @@ Loudness as delivery specifications state it, measured as ITU-R BS.1770 and EBU 
   | `loudness_range_lu` | Loudness range (EBU Tech 3342): spread of the short-term values between their 10th and 95th percentiles. `null` under about 3 s. |
   | `sample_peak_dbfs`, `true_peak_dbtp` | The largest sample, and the peak of the signal oversampled 4× (what a ceiling such as −1 dBTP refers to). |
 - **Mono files** are measured as one channel: they read 3 dB lower than the same signal on two channels (a note says so).
+- **Channel weights** (TW-1715): a file does not say where its channels go, so the 5.1 weights of BS.1770 (L R C LFE Ls Rs: 1, 1, 1, 0, 1.41, 1.41) apply only to six channels; any other layout weighs every channel 1.0.
 - **Checked against** the test signals of EBU Tech 3341 (integrated loudness, gating; ±0.1 LU) and Tech 3342 (loudness range; ±1 LU), the coefficient tables of BS.1770 at 48 kHz, and an independent implementation (pyloudnorm, ±0.1 LU).
 - **Errors:** `ANALYSIS_DISABLED`, `TOO_LONG`, `NOT_FOUND`, `BAD_AUDIO`, `BAD_REQUEST`.
 
@@ -492,6 +494,7 @@ A short file to listen to before changing the project (TW-1615): up to 8 exports
 Diagnoses a voice recording (TW-1623), without treating anything.
 
 - **Input:** `file` (the export of **one voice track alone**) and `start` (its range start, so the times are project times).
+- **Low sample rates** (TW-1715): a band above half the file's rate does not exist in it: at 8 kHz `sibilance` (5–10 kHz) is not measurable, and at 6 kHz or less neither are `clicks` (above 3 kHz); such findings come with `measurable: "no"` and say why, and the spectrum gives null for those bands.
 - **How:** one pass in 30 s blocks (a 46-minute episode in about 5 s), with the speech regions of the voice. Each finding has `detected`, `severity` (`none`, `mild`, `moderate`, `strong`), a `confidence` (0 to 1: how much the data supports it, not how bad it is), `measures`, `times` (where to listen, strongest first, up to 20) and a `note`:
   - **`spectrum`:** the long-term speech spectrum in six bands (rumble 20–80 Hz, low, body, presence, sibilance 4–10 kHz, air), in dB relative to the whole (`rumble_db`…) and as absolute levels (`rumble_dbfs`…, RMS dBFS: a full-scale sine is −3), so a cleanup's before and after compare band by band;
   - **`hum`:** peaks at 50 or 60 Hz and five harmonics against the spectrum 5–15 Hz around each, measured in the pauses (frames of 0.68 s), with each harmonic's prominence (`h1_db`…`h6_db`) and its own level (`h1_dbfs`…`h6_dbfs`): a cleanup needs both, since a harmonic that stands 30 dB over near silence can itself be inaudible; with no pauses long enough, measured over everything, and then the mains fundamental must stand out itself (a voice's harmonics make peaks too);
@@ -599,7 +602,7 @@ The Cubase API cannot read what a track contains, so silences and noise are meas
   - `file`: absolute path (WAV, AIFF, FLAC or Ogg).
   - `start`: project time of the file's first sample, in seconds (`"2"`, `"0:00:02.000"`); `"0"` by default.
   - `min_seconds` (2), `above_floor_db` (10), `threshold_db` (none), `padding_seconds` (0.25), `merge_gap_seconds` (0.05: shorter than a syllable, so speech is never taken for a blip), `offset` and `limit` (100, at most 500).
-- **How it measures:** the RMS level of every 20 ms window, over all channels together. The noise floor is the 10th percentile of those levels, leaving out digital silence (the exact zeros an export holds before and after the events). A silence is a span below the threshold lasting at least `min_seconds`; blips shorter than `merge_gap_seconds` inside it do not break it, and `padding_seconds` is kept at each side so words are not cut (not at the file's ends).
+- **How it measures:** the RMS level of every 20 ms window, over all channels together. The noise floor is the 10th percentile of those levels, leaving out digital silence (windows under −120 dBFS: what an export holds before and after the events, TW-1616). A silence is a span below the threshold lasting at least `min_seconds`; blips shorter than `merge_gap_seconds` inside it do not break it, and `padding_seconds` is kept at each side so words are not cut (not at the file's ends).
 - **Threshold:** noise floor + `above_floor_db`, which does not depend on faders or pan law (a centered mono track exports 3 dB lower). Only when it stays below the level of the sound (90th percentile); otherwise only digital silence counts, and a note says so. `threshold_db` gives an absolute value in dBFS instead.
 - **Output:** format, sample rate, channels and duration; `noise_floor_db`, `threshold_db`, `peak_db`, `rms_db`; `silences` in project time (`start`, `end`, their values in seconds, `seconds`, `level_db`, `digital`), `total` and `total_seconds`. The levels are the export's, not the source file's.
 - **Reads only the file:** nothing is sent to Cubase, and only the measurements are returned.

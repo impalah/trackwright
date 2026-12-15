@@ -1,18 +1,18 @@
 {
   "loudness": {
-    "sources_sha256": "47781fe5de81b87650e061d2069e559dd22a9e552a1e9804332da9d6d846dbbe",
-    "version": 1
-  },
-  "music": {
-    "sources_sha256": "efab56e217afed5d4c8aef06b9ca7601b989af7671616defb738bc6d98b9cf83",
+    "sources_sha256": "113245319154cd9033c35ba92736c18d9c4ce7848c8a256ec5491642de5a61ee",
     "version": 2
   },
+  "music": {
+    "sources_sha256": "61c2b1d6405ab1e0267877626e29c8cfafb63b8fd19519dc08fd179f5a09cc56",
+    "version": 3
+  },
   "silences": {
-    "sources_sha256": "989b2a9faf2d60565a8c5865459cf9d47ffc4d7cae0f45ee40c18c62c6dd8e93",
-    "version": 1
+    "sources_sha256": "7684a9582fe83040f3e8c3a394709eb24aa6f836449942a2fc78b43f87d6388d",
+    "version": 2
   },
   "speech": {
-    "sources_sha256": "cd1d39b6dcda62df882aa01503582d924e53e75fbd4fed2baec91403b52eee7b",
-    "version": 1
+    "sources_sha256": "34bf7253fad37ad80debeb448579c89e9be706f6f7141e6acff1dca21035f3d1",
+    "version": 2
   }
 }

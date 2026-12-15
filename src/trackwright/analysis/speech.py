@@ -26,10 +26,11 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-import soundfile as sf
 from scipy import signal
 
-from trackwright.analysis.reader import DIGITAL_SILENCE_DB, SILENT_DB, AudioInfo, probe
+from trackwright.analysis.dsp import SILENT_DB, power_db_array
+from trackwright.analysis.frames import Array, AudioInfo, Frames, iter_frames, probe
+from trackwright.analysis.reader import DIGITAL_SILENCE_DB
 from trackwright.errors import PreconditionFailedError
 
 FRAME = 0.010
@@ -98,44 +99,29 @@ class SpeechActivity:
         return sum(r.seconds for r in self.regions)
 
 
-def band_levels(path: Path) -> tuple[AudioInfo, npt.NDArray[np.float64], npt.NDArray[np.bool_]]:
-    """Level of the speech band every 10 ms (dBFS) and whether each frame is digital silence."""
+def band_levels(path: Path) -> tuple[AudioInfo, Frames, npt.NDArray[np.float64], npt.NDArray[np.bool_]]:
+    """Level of the speech band every frame of about 10 ms (dBFS; ``frames.seconds`` is its exact length) and
+    whether each frame is digital silence."""
     info = probe(path)
-    rate = info.rate
-    frame = max(1, round(rate * FRAME))
-    high = min(BAND[1], rate / 2 * 0.9)
-    sos = signal.butter(4, [BAND[0], high], btype="bandpass", fs=rate, output="sos")
+    high = min(BAND[1], info.rate / 2 * 0.9)
+    sos = signal.butter(4, [BAND[0], high], btype="bandpass", fs=info.rate, output="sos")
     state = signal.sosfilt_zi(sos) * 0.0
-    pending = np.zeros(0)
-    pending_raw = np.zeros(0)
-    levels: list[npt.NDArray[np.float64]] = []
-    zeros: list[npt.NDArray[np.bool_]] = []
-    block = max(frame, round(rate * READ_SECONDS) // frame * frame)
-    try:
-        for chunk in sf.blocks(str(path), blocksize=block, dtype="float64", always_2d=True):
-            mono = np.asarray(chunk, dtype=np.float64).mean(axis=1)
-            filtered, state = signal.sosfilt(sos, mono, zi=state)
-            data = np.concatenate([pending, filtered])
-            raw = np.concatenate([pending_raw, mono])
-            full = len(data) // frame * frame
-            if full:
-                power = (data[:full] ** 2).reshape(-1, frame).mean(axis=1)
-                with np.errstate(divide="ignore"):
-                    levels.append(np.where(power > 0, 10 * np.log10(power), SILENT_DB))
-                zeros.append((raw[:full].reshape(-1, frame) ** 2).mean(axis=1) < DIGITAL_POWER)
-            pending, pending_raw = data[full:], raw[full:]
-    except RuntimeError as exc:  # soundfile read errors
-        raise PreconditionFailedError(
-            f"could not read {path.name} to the end", code="BAD_AUDIO", details={"path": str(path), "reason": str(exc)}
-        ) from exc
-    level = np.concatenate(levels) if levels else np.zeros(0)
-    silent = np.concatenate(zeros) if zeros else np.zeros(0, dtype=np.bool_)
+
+    def band_and_raw(block: Array) -> Array:
+        nonlocal state
+        mono = block.mean(axis=1)
+        filtered, state = signal.sosfilt(sos, mono, zi=state)
+        return np.column_stack([filtered, mono])
+
+    _, frames, _, cut = iter_frames(path, FRAME, band_and_raw, block_seconds=READ_SECONDS)
+    powers = [(rows * rows).mean(axis=1) for rows in cut if len(rows)]  # per frame: (band, raw)
+    power = np.concatenate(powers) if powers else np.zeros((0, 2))
+    level = power_db_array(power[:, 0], SILENT_DB)
+    silent = power[:, 1] < DIGITAL_POWER
     if level.size >= SMOOTH_FRAMES:
-        power = 10 ** (level / 10)
-        smooth = np.convolve(power, np.ones(SMOOTH_FRAMES) / SMOOTH_FRAMES, mode="same")
-        with np.errstate(divide="ignore"):
-            level = np.where(smooth > 0, 10 * np.log10(smooth), SILENT_DB)
-    return info, level, silent
+        smooth = np.convolve(10 ** (level / 10), np.ones(SMOOTH_FRAMES) / SMOOTH_FRAMES, mode="same")
+        level = power_db_array(smooth, SILENT_DB)
+    return info, frames, level, silent
 
 
 def _hysteresis(level: npt.NDArray[np.float64], on: float, off: float) -> list[tuple[int, int]]:
@@ -156,7 +142,8 @@ def detect_speech(path: Path, criteria: SpeechCriteria | None = None) -> SpeechA
     """Speech regions of a voice track's export, in seconds from the start of the file."""
     criteria = criteria or SpeechCriteria()
     criteria.check()
-    info, level, silent = band_levels(path)
+    info, frames, level, silent = band_levels(path)
+    step = frames.seconds  # TW-1715 (A-03): the frame's real length, not FRAME
     sound = level[~silent]
     if sound.size == 0:
         return SpeechActivity(info, None, None, None, None, [])
@@ -166,12 +153,12 @@ def detect_speech(path: Path, criteria: SpeechCriteria | None = None) -> SpeechA
     total = info.seconds
 
     def mean_level(start: float, end: float) -> float:
-        first, last = round(start / FRAME), round(end / FRAME)
-        frames = level[first : max(first + 1, last)]
-        return float(10 * np.log10(np.mean(10 ** (frames / 10))))
+        first, last = frames.index(start), frames.index(end)
+        inside = level[first : max(first + 1, last)]
+        return float(10 * np.log10(np.mean(10 ** (inside / 10))))
 
     # Faint spans are dropped before joining: once joined to a phrase they could no longer be told apart.
-    raw = [(a * FRAME, b * FRAME) for a, b in _hysteresis(level, on, off)]
+    raw = [(a * step, b * step) for a, b in _hysteresis(level, on, off)]
     raw_levels = [mean_level(a, b) for a, b in raw]
     typical = _weighted_median(raw_levels, [b - a for a, b in raw])
     loud = [

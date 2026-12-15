@@ -19,8 +19,8 @@ import pytest
 import soundfile as sf
 
 from trackwright.analysis import decoded, measure_loudness
-from trackwright.analysis.loudness import READ_SECONDS, k_weighting
-from trackwright.analysis.reader import SILENT_DB
+from trackwright.analysis.dsp import SILENT_DB, k_weighting
+from trackwright.analysis.loudness import READ_SECONDS
 from trackwright.errors import PreconditionFailedError
 
 RATE = 48_000
@@ -161,7 +161,7 @@ def test_read_error_mid_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         yield np.zeros((4800, 2))
         raise RuntimeError("unexpected end of file")
 
-    monkeypatch.setattr("trackwright.analysis.loudness.sf.blocks", broken)
+    monkeypatch.setattr("trackwright.analysis.frames.sf.blocks", broken)
     with pytest.raises(PreconditionFailedError) as exc:
         measure_loudness(path)
     assert exc.value.code == "BAD_AUDIO"

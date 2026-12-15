@@ -29,7 +29,8 @@ import numpy.typing as npt
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from trackwright.analysis.reader import AudioInfo, decoded, probe
+from trackwright.analysis.frames import AudioInfo, probe
+from trackwright.analysis.reader import decoded
 from trackwright.errors import PreconditionFailedError
 from trackwright.jsontypes import JsonObject
 from trackwright.workspace import FOLDER, OwnedItem, State, Workspace, now

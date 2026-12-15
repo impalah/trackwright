@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from trackwright.analysis import decoded, probe
 from trackwright.analysis.leveling import (
-    BINS_PER_SECOND,
     Gain,
     LevelingParams,
     gain_curve,
@@ -94,8 +93,8 @@ class LevelingMixin(DuckingMixin, AnalyzingMixin):
             regions = [(spec.start + r.start, spec.start + r.end) for r in speech.regions]
             with decoded(path) as readable:
                 self.policy.check_analysis(probe(readable).seconds)
-                power = k_power_bins(readable)
-            measured.append((spec.name or Path(spec.file).stem or f"voice {i + 1}", power, BINS_PER_SECOND,
+                power, per_second = k_power_bins(readable)
+            measured.append((spec.name or Path(spec.file).stem or f"voice {i + 1}", power, per_second,
                              spec.start, regions))  # fmt: skip
         target, levels = plan_leveling(measured, params)
         out = LevelingPlanOut(target_lufs=target, parameters={

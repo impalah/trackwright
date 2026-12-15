@@ -22,7 +22,8 @@ from trackwright.analysis import (
     sound_levels,
 )
 from trackwright.analysis.detect import threshold
-from trackwright.analysis.reader import BLOCK_WINDOWS, SILENT_DB
+from trackwright.analysis.dsp import SILENT_DB
+from trackwright.analysis.reader import BLOCK_WINDOWS
 from trackwright.errors import NotFoundError, PreconditionFailedError
 
 Signal = npt.NDArray[np.float64]

@@ -11,8 +11,9 @@ knows nothing about Cubase: times are seconds from the start of the file.
 """
 
 from trackwright.analysis.detect import Silence, SilenceCriteria, find_silences, noise_floor, sound_levels
+from trackwright.analysis.frames import AudioInfo, probe
 from trackwright.analysis.loudness import Loudness, measure_loudness
-from trackwright.analysis.reader import AudioInfo, Levels, decoded, measure, probe
+from trackwright.analysis.reader import Levels, decoded, measure
 
 __all__ = [
     "AudioInfo",

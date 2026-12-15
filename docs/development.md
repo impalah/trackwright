@@ -130,7 +130,9 @@ Writes are restored at the end. These tests use your real configuration: they do
 
 ## Changing an analysis
 
-Analysis results are cached in each project's `Trackwright/analysis/` under a key that includes the kind's version (`ANALYSIS_VERSIONS` in `analysis/cache.py`, TW-1713). When a change to a module an analysis depends on (`ANALYSIS_SOURCES`) can alter its results, bump that kind's version, so results cached by the old code are never served; then record the new version and the modules' hash in `tests/unit/analysis_versions.json`. `tests/unit/test_cache_versions_tw1713.py` fails until both are done (a change that cannot alter results, such as a comment, only needs the new hash).
+Analysis results are cached in each project's `Trackwright/analysis/` under a key that includes the kind's version (`ANALYSIS_VERSIONS` in `analysis/cache.py`, TW-1713). When a change to a module an analysis depends on (`ANALYSIS_SOURCES`) can alter its results, bump that kind's version, so results cached by the old code are never served; then record the new version and the modules' hash in `tests/unit/analysis_versions.json`. `tests/unit/test_cache_versions_tw1713.py` fails until both are done. It cannot tell a comment from an algorithm, so any change to those modules needs the bump (it only costs a recomputation).
+
+Analyses read audio only through `analysis/frames.py` (TW-1715): `iter_blocks` checks every block (read errors and NaN or infinite samples are `BAD_AUDIO`, with the time of the first bad sample) and `iter_frames` cuts the stream into frames whose length is `size / rate` exactly (a 10 ms frame at 22.05 kHz is 9.977 ms). Turn frame indices into seconds with `Frames.time` or `Frames.seconds`, never with the nominal length. Decibels, LUFS and the K-weighting are in `analysis/dsp.py`.
 
 ## Mutation testing
 

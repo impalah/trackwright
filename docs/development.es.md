@@ -130,7 +130,9 @@ Las escrituras se restauran al terminar. Estos tests usan tu configuración real
 
 ## Cambiar un análisis
 
-Los resultados de los análisis se guardan en la caché `Trackwright/analysis/` de cada proyecto, con una clave que incluye la versión del tipo (`ANALYSIS_VERSIONS` en `analysis/cache.py`, TW-1713). Cuando un cambio en un módulo del que depende un análisis (`ANALYSIS_SOURCES`) puede alterar sus resultados, sube la versión de ese tipo, para que nunca se sirvan resultados guardados por el código anterior; después registra la nueva versión y el hash de los módulos en `tests/unit/analysis_versions.json`. `tests/unit/test_cache_versions_tw1713.py` falla hasta que se hacen ambas cosas (un cambio que no puede alterar resultados, como un comentario, solo necesita el hash nuevo).
+Los resultados de los análisis se guardan en la caché `Trackwright/analysis/` de cada proyecto, con una clave que incluye la versión del tipo (`ANALYSIS_VERSIONS` en `analysis/cache.py`, TW-1713). Cuando un cambio en un módulo del que depende un análisis (`ANALYSIS_SOURCES`) puede alterar sus resultados, sube la versión de ese tipo, para que nunca se sirvan resultados guardados por el código anterior; después registra la nueva versión y el hash de los módulos en `tests/unit/analysis_versions.json`. `tests/unit/test_cache_versions_tw1713.py` falla hasta que se hacen ambas cosas. No distingue un comentario de un algoritmo, así que cualquier cambio en esos módulos necesita la subida (solo cuesta recalcular).
+
+Los análisis leen audio solo a través de `analysis/frames.py` (TW-1715): `iter_blocks` comprueba cada bloque (los errores de lectura y las muestras NaN o infinitas son `BAD_AUDIO`, con el tiempo de la primera muestra mala) y `iter_frames` corta la señal en tramas cuya duración es exactamente `size / rate` (una trama de 10 ms a 22,05 kHz dura 9,977 ms). Los índices de trama se pasan a segundos con `Frames.time` o `Frames.seconds`, nunca con la duración nominal. Los decibelios, los LUFS y la ponderación K están en `analysis/dsp.py`.
 
 ## Mutation testing
 

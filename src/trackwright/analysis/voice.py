@@ -30,14 +30,15 @@ from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
-import soundfile as sf
 from scipy import signal
+
+from trackwright.analysis.frames import iter_blocks, probe
 
 Array = npt.NDArray[np.float64]
 Span = tuple[float, float]
 Severity = Literal["none", "mild", "moderate", "strong"]
 
-BIN = 0.01  # seconds: every envelope is kept in 10 ms bins
+BIN = 0.01  # seconds: every envelope is kept in bins of about 10 ms (exactly round(rate * BIN) samples)
 LTAS_FRAME = 4096
 HUM_FRAME = 32768  # 1.46 Hz at 48 kHz (50 and 60 Hz apart); 0.68 s, so pauses of 1 s count
 BLOCK_SECONDS = 30.0
@@ -116,6 +117,11 @@ class _Frames:
 class _Band:
     """A band-pass (or high/low-pass) filter that keeps its state between blocks."""
 
+    @staticmethod
+    def fits(rate: int, low: float | None) -> bool:
+        """TW-1715 (A-09): a band starting at or above Nyquist does not exist at ``rate`` (8 kHz has no 5 kHz)."""
+        return low is None or low < 0.99 * rate / 2
+
     def __init__(self, rate: int, low: float | None, high: float | None) -> None:
         nyquist = rate / 2
         if low is not None and high is not None:
@@ -150,18 +156,38 @@ class _Envelopes:
     hp_rms: list[Array] = field(default_factory=list)
 
 
-def _read(path: Path, regions: Sequence[Span]) -> tuple[dict[str, Array], Array, Array, int, int, float]:
-    """One pass over the file: the 10 ms envelopes, the speech spectrum and the pause spectrum."""
-    info = sf.info(str(path))
-    rate = info.samplerate
+@dataclass(frozen=True, slots=True)
+class _Pass:
+    """What one pass over the file gives."""
+
+    envelopes: dict[str, Array]
+    speech_spectrum: Array
+    hum_spectrum: Array
+    rate: int
+    pause_frames: int
+    seconds: float
+    step: float
+    """The exact length of an envelope bin: ``round(rate * BIN) / rate`` (TW-1715, A-03)."""
+    missing: tuple[str, ...]
+    """Bands above the file's Nyquist frequency, not measurable (A-09)."""
+
+
+BAND_EDGES: dict[str, tuple[float, float | None]] = {
+    "lf": (20, 80),
+    "mid": (1000, 4000),
+    "sib": (5000, 10000),
+    "hp": (3000, None),
+}
+
+
+def _read(path: Path, regions: Sequence[Span]) -> _Pass:
+    """One pass over the file: the envelopes in bins of about 10 ms, the speech spectrum and the pause spectrum."""
+    info = probe(path)
+    rate = info.rate
     bin_size = round(rate * BIN)
-    bands = {
-        "lf": _Band(rate, 20, 80),
-        "mid": _Band(rate, 1000, 4000),
-        "sib": _Band(rate, 5000, 10000),
-        "hp": _Band(rate, 3000, None),
-    }
-    cutters = {name: _Frames(bin_size) for name in ("total", "lf", "mid", "sib", "hp")}
+    bands = {name: _Band(rate, low, high) for name, (low, high) in BAND_EDGES.items() if _Band.fits(rate, low)}
+    missing = tuple(name for name in BAND_EDGES if name not in bands)
+    cutters = {name: _Frames(bin_size) for name in ("total", *bands)}
     env = _Envelopes()
     ltas, hum = _Frames(LTAS_FRAME), _Frames(HUM_FRAME)
     speech_power, pause_power, all_power = np.zeros(LTAS_FRAME // 2 + 1), np.zeros(HUM_FRAME // 2 + 1), None
@@ -175,16 +201,18 @@ def _read(path: Path, regions: Sequence[Span]) -> tuple[dict[str, Array], Array,
     ltas_mask = _mask(speech_spans, frames_total // LTAS_FRAME + 1, LTAS_FRAME / rate)
     hum_mask = _mask(speech_spans, frames_total // HUM_FRAME + 1, HUM_FRAME / rate, pad=0.15)
     all_power = np.zeros(HUM_FRAME // 2 + 1)
-    for chunk in sf.blocks(str(path), blocksize=round(rate * BLOCK_SECONDS), dtype="float64", always_2d=True):
+    for chunk in iter_blocks(path, info, round(rate * BLOCK_SECONDS)):  # TW-1715: checked, errors are BAD_AUDIO
         x = np.asarray(chunk.mean(axis=1), dtype=np.float64)
         rows = cutters["total"].bins(x)
         env.total.append((rows * rows).mean(axis=1))
-        for name, key in (("lf", "lf"), ("mid", "mid"), ("sib", "sib")):
-            filtered = cutters[name].bins(bands[name](x))
-            getattr(env, key).append((filtered * filtered).mean(axis=1))
-        hp = cutters["hp"].bins(bands["hp"](x))
-        env.hp_peak.append(np.abs(hp).max(axis=1) if len(hp) else np.zeros(0))
-        env.hp_rms.append(np.sqrt((hp * hp).mean(axis=1)) if len(hp) else np.zeros(0))
+        for name in ("lf", "mid", "sib"):
+            if name in bands:
+                filtered = cutters[name].bins(bands[name](x))
+                getattr(env, name).append((filtered * filtered).mean(axis=1))
+        if "hp" in bands:
+            hp = cutters["hp"].bins(bands["hp"](x))
+            env.hp_peak.append(np.abs(hp).max(axis=1) if len(hp) else np.zeros(0))
+            env.hp_rms.append(np.sqrt((hp * hp).mean(axis=1)) if len(hp) else np.zeros(0))
         for i, frame in ltas.feed(x):
             if i < len(ltas_mask) and ltas_mask[i]:
                 power = np.abs(np.fft.rfft(frame * window_l)) ** 2
@@ -198,11 +226,13 @@ def _read(path: Path, regions: Sequence[Span]) -> tuple[dict[str, Array], Array,
             if i < len(hum_mask) and not hum_mask[i]:
                 pause_power += power
                 pause_frames += 1
-    envelopes = {k: (np.concatenate(v) if v else np.zeros(0)) for k, v in vars_of(env).items()}
+    gone = {f"{m}{s}" for m in missing for s in ("", "_peak", "_rms")}  # bands this rate has not
+    envelopes = {k: (np.concatenate(v) if v else np.zeros(0)) for k, v in vars_of(env).items() if k not in gone}
     hum_spectrum = pause_power / pause_frames if pause_frames else all_power / max(1, hum.index)
     speech_spectrum = speech_power / max(1, speech_frames)
     envelopes["sibilant_spectrum"] = sibilant_power
-    return envelopes, speech_spectrum, hum_spectrum, rate, pause_frames, frames_total / rate
+    return _Pass(envelopes, speech_spectrum, hum_spectrum, rate, pause_frames, frames_total / rate, bin_size / rate,
+                 missing)  # fmt: skip
 
 
 def vars_of(env: _Envelopes) -> dict[str, list[Array]]:
@@ -216,8 +246,9 @@ def vars_of(env: _Envelopes) -> dict[str, list[Array]]:
     }
 
 
-def _events(flags: npt.NDArray[np.bool_], strength: Array) -> list[tuple[float, float]]:
-    """Runs of True bins as (start seconds, strongest value), merged when 2 bins apart or less."""
+def _events(flags: npt.NDArray[np.bool_], strength: Array, step: float) -> list[tuple[float, float]]:
+    """Runs of True bins (``step`` seconds each) as (start seconds, strongest value), merged when 2 bins apart
+    or less."""
     idx = np.flatnonzero(flags)
     if len(idx) == 0:
         return []
@@ -226,11 +257,11 @@ def _events(flags: npt.NDArray[np.bool_], strength: Array) -> list[tuple[float, 
     last = idx[0]
     for i in idx[1:]:
         if i - last > 2:
-            events.append((round(float(start * BIN), 2), float(best)))
+            events.append((round(float(start * step), 2), float(best)))
             start, best = i, strength[i]
         best = max(best, strength[i])
         last = i
-    events.append((round(float(start * BIN), 2), float(best)))
+    events.append((round(float(start * step), 2), float(best)))
     return events
 
 
@@ -250,12 +281,13 @@ def spectrum_finding(spectrum: Array, rate: int, frames: int) -> Finding:
     freqs = np.fft.rfftfreq(LTAS_FRAME, 1 / rate)
     total = float(spectrum[(freqs >= 20) & (freqs <= 20000)].sum())
     measures: dict[str, float | str | None] = {}
+    exists = {name: low < rate / 2 for name, low, _ in BANDS}  # TW-1715 (A-09): none above Nyquist
     for name, low, high in BANDS:
         band = float(spectrum[(freqs >= low) & (freqs < min(high, rate / 2))].sum())
-        measures[f"{name}_db"] = round(_db(band) - _db(total), 1) if total > 0 else None
+        measures[f"{name}_db"] = round(_db(band) - _db(total), 1) if total > 0 and exists[name] else None
     for name, low, high in BANDS:  # TW-1624: absolute, so a cleanup's before and after compare band by band
         inside = spectrum[(freqs >= low) & (freqs < min(high, rate / 2))]
-        measures[f"{name}_dbfs"] = _band_dbfs(inside, LTAS_FRAME) if total > 0 else None
+        measures[f"{name}_dbfs"] = _band_dbfs(inside, LTAS_FRAME) if total > 0 and exists[name] else None
     notes = []
     rumble = measures["rumble_db"]
     if isinstance(rumble, float) and rumble > -20:
@@ -343,7 +375,7 @@ def noise_finding(
     )
 
 
-def plosive_finding(env: dict[str, Array], speech: npt.NDArray[np.bool_], minutes: float) -> Finding:
+def plosive_finding(env: dict[str, Array], speech: npt.NDArray[np.bool_], minutes: float, step: float) -> Finding:
     lf, total = env["lf"], env["total"]
     n = min(len(lf), len(total), len(speech))
     lf, total, speech = lf[:n], total[:n], speech[:n]
@@ -351,7 +383,7 @@ def plosive_finding(env: dict[str, Array], speech: npt.NDArray[np.bool_], minute
         return Finding("plosives", False, "none", 0.0, note="no speech")
     reference = float(np.median(total[speech]))
     flags = speech & (lf > 0.5 * total) & (lf > 0.3 * reference)
-    events = _events(flags, 10 * np.log10(np.maximum(lf, EPS) / max(reference, EPS)))
+    events = _events(flags, 10 * np.log10(np.maximum(lf, EPS) / max(reference, EPS)), step)
     per_minute = len(events) / max(minutes, 1e-9)
     severity = _rate_severity(per_minute, 0.1, 0.5, 2.0)
     return Finding(
@@ -365,9 +397,16 @@ def plosive_finding(env: dict[str, Array], speech: npt.NDArray[np.bool_], minute
     )
 
 
-def click_finding(
-    env: dict[str, Array], near: npt.NDArray[np.bool_], speech: npt.NDArray[np.bool_], minutes: float, floor: float
+def click_finding(  # noqa: PLR0917  (the pass's measurements, all needed)
+    env: dict[str, Array],
+    near: npt.NDArray[np.bool_],
+    speech: npt.NDArray[np.bool_],
+    minutes: float,
+    floor: float,
+    step: float,
 ) -> Finding:
+    if "hp_peak" not in env:
+        return _not_measurable("clicks", "above 3 kHz")
     peak, rms = env["hp_peak"], env["hp_rms"]
     total = env["total"][: len(speech)]
     reference = float(np.median(total[speech[: len(total)]])) if speech[: len(total)].any() else floor
@@ -382,7 +421,7 @@ def click_finding(
     flags = (
         near & (crest > CLICK_CREST) & (own > CLICK_OWN_CREST) & (peak > max(audible, 10 * np.sqrt(max(floor, EPS))))
     )
-    events = _events(flags, 20 * np.log10(np.maximum(crest, EPS)))
+    events = _events(flags, 20 * np.log10(np.maximum(crest, EPS)), step)
     per_minute = len(events) / max(minutes, 1e-9)
     severity = _rate_severity(per_minute, 2.0, 5.0, 10.0)
     return Finding(
@@ -417,13 +456,16 @@ def _sibilant_band(spectrum: Array, rate: int) -> tuple[float | None, float | No
     return round(float(edges[strong[0]]), -1), round(float(edges[strong[-1] + 1]), -1)
 
 
-def sibilance_finding(
+def sibilance_finding(  # noqa: PLR0917  (the pass's measurements, all needed)
     env: dict[str, Array],
     speech: npt.NDArray[np.bool_],
     minutes: float,
-    spectrum: Array | None = None,
-    rate: int = 48000,
+    spectrum: Array | None,
+    rate: int,
+    step: float,
 ) -> Finding:
+    if "sib" not in env:
+        return _not_measurable("sibilance", "5-10 kHz")
     sib, total = env["sib"], env["total"]
     n = min(len(sib), len(total), len(speech))
     sib, total, speech = sib[:n], total[:n], speech[:n]
@@ -432,7 +474,7 @@ def sibilance_finding(
     low_hz, high_hz = _sibilant_band(spectrum, rate) if spectrum is not None else (None, None)
     reference = float(np.median(total[speech]))
     flags = speech & (sib > reference)
-    events = _events(flags, 10 * np.log10(np.maximum(sib, EPS) / max(reference, EPS)))
+    events = _events(flags, 10 * np.log10(np.maximum(sib, EPS) / max(reference, EPS)), step)
     per_minute = len(events) / max(minutes, 1e-9)
     severity = _rate_severity(per_minute, 0.5, 2.0, 6.0)
     # TW-1624: how loud the esses' peaks are (the 5-10 kHz band in the loudest 5 % of the speech's 10 ms
@@ -455,7 +497,7 @@ def sibilance_finding(
     )
 
 
-def reverb_finding(total: Array, regions: Sequence[Span], floor: float) -> Finding:
+def reverb_finding(total: Array, regions: Sequence[Span], floor: float, step: float) -> Finding:
     """How fast the level falls after each phrase, as a T60 estimate: from the phrase's last loud moment (10 dB
     under its typical level: the detector counts a reverb tail as speech, so its end is not the phrase's), the
     time between falling 5 dB and falling 25 dB (or to 5 dB over the floor), scaled to 60 dB, before the next
@@ -465,13 +507,13 @@ def reverb_finding(total: Array, regions: Sequence[Span], floor: float) -> Findi
     estimates: list[float] = []
     nexts = [a for a, _ in regions[1:]] + [np.inf] if regions else []
     for (start, end), following in zip(regions, nexts, strict=True):
-        first, last = int(start / BIN), min(len(level), int(end / BIN))
+        first, last = int(start / step), min(len(level), int(end / step))
         phrase = level[first:last]
         if len(phrase) < 20:
             continue
         loud = np.flatnonzero(phrase >= np.median(phrase) - 10)
         top = first + int(loud[-1])  # the last loud moment of the phrase
-        stop = min(len(level), top + 100, int(following / BIN) if np.isfinite(following) else len(level))
+        stop = min(len(level), top + round(1 / step), int(following / step) if np.isfinite(following) else len(level))
         tail = level[top:stop]
         start_db = level[top]
         drop = min(25.0, start_db - floor_db - 5)
@@ -482,7 +524,7 @@ def reverb_finding(total: Array, regions: Sequence[Span], floor: float) -> Findi
         if not len(below):
             continue
         t5 = below5[0] if len(below5) else 0
-        seconds = max(1, below[0] - t5) * BIN
+        seconds = max(1, below[0] - t5) * step
         estimates.append(60 * seconds / (drop - 5))
     if not estimates:
         return Finding("reverb", False, "none", 0.0, note="no phrase end with enough range above the floor")
@@ -500,6 +542,12 @@ def reverb_finding(total: Array, regions: Sequence[Span], floor: float) -> Findi
     )
 
 
+def _not_measurable(problem: str, band: str) -> Finding:
+    """TW-1715 (A-09): the file's sample rate has no such band (it lies above half the rate)."""
+    return Finding(problem, False, "none", 0.0, measures={"measurable": "no"},
+                   note=f"not measurable: the file's sample rate has no {band} band")  # fmt: skip
+
+
 def _quietest(total: Array) -> float:
     """The level of the quietest 5 % of the file, digital silence left out: a reverb tail fills the pauses, so
     their floor would hide the very fall being measured."""
@@ -510,21 +558,23 @@ def _quietest(total: Array) -> float:
 def diagnose(path: Path, regions: Sequence[Span], floor_db: float | None, speech_db: float | None) -> VoiceDiagnosis:
     """Every finding for the voice export at ``path`` with its speech ``regions`` (file seconds) and the
     speech detector's noise floor and speech level (dB)."""
-    env, speech_spectrum, hum_spectrum, rate, pause_frames, seconds = _read(path, regions)
+    read = _read(path, regions)
+    env, rate, step = read.envelopes, read.rate, read.step
     n = len(env["total"])
-    speech = _mask(regions, n, BIN)
-    near = _mask(regions, n, BIN, pad=0.5)
-    minutes = max(seconds / 60, 1e-9)
+    speech = _mask(regions, n, step)
+    near = _mask(regions, n, step, pad=0.5)
+    minutes = max(read.seconds / 60, 1e-9)
     pauses = env["total"][~near] if (~near).any() else env["total"]
     floor = float(np.percentile(pauses, 10)) if len(pauses) else EPS
     speech_seconds = round(sum(b - a for a, b in regions), 2)
     findings = [
-        spectrum_finding(speech_spectrum, rate, int(speech.sum() * BIN * rate / LTAS_FRAME)),
-        hum_finding(hum_spectrum, rate, pause_frames),
-        noise_finding(floor_db, speech_db, hum_spectrum, rate, pause_frames),
-        plosive_finding(env, speech, minutes),
-        click_finding(env, near, speech, minutes, floor),
-        sibilance_finding(env, speech, minutes, env["sibilant_spectrum"], rate),
-        reverb_finding(env["total"], sorted(regions), _quietest(env["total"])),
+        spectrum_finding(read.speech_spectrum, rate, int(speech.sum() * step * rate / LTAS_FRAME)),
+        hum_finding(read.hum_spectrum, rate, read.pause_frames),
+        noise_finding(floor_db, speech_db, read.hum_spectrum, rate, read.pause_frames),
+        plosive_finding(env, speech, minutes, step),
+        click_finding(env, near, speech, minutes, floor, step),
+        sibilance_finding(env, speech, minutes, env["sibilant_spectrum"], rate, step),
+        reverb_finding(env["total"], sorted(regions), _quietest(env["total"]), step),
     ]
+    seconds = read.seconds
     return VoiceDiagnosis(round(seconds, 3), rate, speech_seconds, findings)

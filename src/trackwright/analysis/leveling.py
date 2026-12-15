@@ -23,11 +23,11 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-import soundfile as sf
-from scipy import signal
 
+from trackwright.analysis.dsp import KWeighting
+from trackwright.analysis.dsp import lufs as dsp_lufs
 from trackwright.analysis.ducking import merge
-from trackwright.analysis.loudness import k_weighting
+from trackwright.analysis.frames import Array, iter_frames, probe
 
 Span = tuple[float, float]
 
@@ -78,36 +78,32 @@ class VoiceLevel:
         return [Gain(s.start, s.end, s.gain_db) for s in self.segments]
 
 
-BINS_PER_SECOND = 100  # the power is kept in 10 ms bins: an hour of voice is 360 000 numbers
+BIN_SECONDS = 0.01  # the power is kept in 10 ms bins: an hour of voice is 360 000 numbers
 
 
-def k_power_bins(path: Path) -> npt.NDArray[np.float64]:
-    """Mean K-weighted power (channels summed, BS.1770 weights for mono and stereo) of every 10 ms of the
-    file, read in blocks; the last partial bin is dropped."""
-    info = sf.info(str(path))
-    rate, channels = info.samplerate, info.channels
-    size = rate // BINS_PER_SECOND
-    (b1, a1), (b2, a2) = k_weighting(rate)
-    z1, z2 = np.zeros((2, channels)), np.zeros((2, channels))
-    pending = np.zeros(0)
-    bins: list[npt.NDArray[np.float64]] = []
-    for chunk in sf.blocks(str(path), blocksize=size * 600, dtype="float64", always_2d=True):
-        filtered, z1 = signal.lfilter(b1, a1, chunk, axis=0, zi=z1)
-        filtered, z2 = signal.lfilter(b2, a2, filtered, axis=0, zi=z2)
-        joined = np.concatenate([pending, (filtered * filtered).sum(axis=1)])
-        whole = len(joined) // size * size
-        bins.append(joined[:whole].reshape(-1, size).mean(axis=1))
-        pending = joined[whole:]
-    return np.concatenate(bins) if bins else np.zeros(0)
+def k_power_bins(path: Path) -> tuple[npt.NDArray[np.float64], float]:
+    """Mean K-weighted power (channels summed, BS.1770 weights for mono and stereo) of every bin of about 10 ms,
+    read in blocks, and how many bins there are per second, exactly (TW-1715: 220 samples at 22.05 kHz are
+    9.977 ms, not 10); the last partial bin is dropped."""
+    info = probe(path)
+    weighting = KWeighting(info.rate, info.channels)
+
+    def k_power(block: Array) -> Array:
+        filtered = weighting(block)
+        return np.asarray((filtered * filtered).sum(axis=1), dtype=np.float64)
+
+    _, frames, _, cut = iter_frames(path, BIN_SECONDS, k_power, block_seconds=6.0)
+    bins = [rows.mean(axis=1) for rows in cut if len(rows)]
+    return (np.concatenate(bins) if bins else np.zeros(0)), frames.per_second
 
 
 def lufs(power: float) -> float | None:
-    return round(-0.691 + 10 * float(np.log10(power)), 2) if power > 0 else None
+    return round(dsp_lufs(power), 2) if power > 0 else None
 
 
-def span_power(power: npt.NDArray[np.float64], rate: int, origin: float, spans: Sequence[Span]) -> tuple[float, int]:
+def span_power(power: npt.NDArray[np.float64], rate: float, origin: float, spans: Sequence[Span]) -> tuple[float, int]:
     """Total K-weighted power and number of values inside ``spans`` (project seconds; the file starts at
-    ``origin``); ``power`` has ``rate`` values per second (samples, or 10 ms bins)."""
+    ``origin``); ``power`` has ``rate`` values per second (samples, or bins of about 10 ms)."""
     total, count = 0.0, 0
     for a, b in spans:
         i, j = max(0, round((a - origin) * rate)), min(len(power), round((b - origin) * rate))
@@ -123,7 +119,7 @@ def _bounded(value: float, limit: float) -> float:
 
 def level_voice(  # noqa: PLR0917  (the voice's measurements, all needed)
     power: npt.NDArray[np.float64],
-    rate: int,
+    rate: float,
     origin: float,
     regions: Sequence[Span],
     voice_gain_db: float,
@@ -157,10 +153,11 @@ def level_voice(  # noqa: PLR0917  (the voice's measurements, all needed)
 
 
 def plan_leveling(
-    voices: Sequence[tuple[str, npt.NDArray[np.float64], int, float, Sequence[Span]]],
+    voices: Sequence[tuple[str, npt.NDArray[np.float64], float, float, Sequence[Span]]],
     params: LevelingParams,
 ) -> tuple[float | None, list[VoiceLevel]]:
-    """The target and each voice's gains. ``voices``: (name, K-weighted power per sample, rate, origin, regions)."""
+    """The target and each voice's gains. ``voices``: (name, K-weighted power values, values per second (per
+    sample, or per bin), origin, regions)."""
     loudness: list[float | None] = []
     for _, power, rate, origin, regions in voices:
         total, count = span_power(power, rate, origin, regions)

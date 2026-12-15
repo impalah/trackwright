@@ -25,14 +25,14 @@ from trackwright.workspace import atomic_write, file_lock
 
 HASHES = "hashes.json"
 CACHE_VERSION = 1
-ANALYSIS_VERSIONS = {"silences": 1, "speech": 1, "loudness": 1, "music": 2}
+ANALYSIS_VERSIONS = {"silences": 2, "speech": 2, "loudness": 2, "music": 3}
 """TW-1713 (D-10): bump a kind's version whenever its results change (an algorithm, a default, a constant):
 results cached by an older version are then never served. ``tests/unit/test_cache_versions_tw1713.py`` fails when
 a module an analysis depends on changes without a bump here."""
 ANALYSIS_SOURCES = {
-    "silences": ("detect.py", "reader.py"),
-    "speech": ("speech.py", "reader.py"),
-    "loudness": ("loudness.py", "reader.py"),
+    "silences": ("detect.py", "reader.py", "frames.py", "dsp.py"),
+    "speech": ("speech.py", "reader.py", "frames.py", "dsp.py"),
+    "loudness": ("loudness.py", "reader.py", "frames.py", "dsp.py"),
     "music": ("music.py", "reader.py"),
 }
 """The modules of ``trackwright.analysis`` each kind's results depend on."""

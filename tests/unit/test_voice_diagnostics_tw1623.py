@@ -132,7 +132,7 @@ def test_edge_cases(tmp_path: Path) -> None:
     assert finding(d, "noise").note.startswith("no speech")
     assert finding(d, "reverb").confidence == 0.0
     assert noise_finding(-90.0, -20.0, np.zeros(HUM_FRAME // 2 + 1), RATE, 0).confidence == 0.5
-    assert not reverb_finding(np.full(10, 1e-6), [(0.0, 0.02)], 1e-12).detected  # too short to see a fall
+    assert not reverb_finding(np.full(10, 1e-6), [(0.0, 0.02)], 1e-12, 0.01).detected  # too short to see a fall
     rumble = tmp_path / "rumble.wav"
     t = np.arange(RATE * 6) / RATE
     x = 0.3 * np.sin(2 * np.pi * 40 * t) + 0.05 * np.sin(2 * np.pi * 300 * t)

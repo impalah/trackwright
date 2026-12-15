@@ -17,8 +17,8 @@ import numpy as np
 import numpy.typing as npt
 import soundfile as sf
 
-STEP = 0.1  # seconds between short-term values
-WINDOW = 3.0  # short-term window
+from trackwright.analysis.loudness import SHORT_STEPS
+
 PAUSE_BELOW_LU = 20.0  # windows this far under the integrated loudness are pauses
 MIN_SPEECH_SHARE = 1 / 3
 
@@ -51,12 +51,13 @@ class LevelChange:
 
 
 def section_levels(
-    short_term: npt.NDArray[np.float64], integrated: float | None, section: float = 10.0
+    short_term: npt.NDArray[np.float64], integrated: float | None, section: float = 10.0, *, step: float
 ) -> list[float | None]:
-    """Median short-term loudness of each section (None for a section that is mostly pause)."""
+    """Median short-term loudness of each section (None for a section that is mostly pause). ``step``: the
+    exact length of a loudness step (``Loudness.step_seconds``, TW-1715)."""
     if short_term.size == 0 or integrated is None:
         return []
-    centers = np.arange(short_term.size) * STEP + WINDOW / 2
+    centers = np.arange(short_term.size) * step + SHORT_STEPS * step / 2
     floor = integrated - PAUSE_BELOW_LU
     count = int(np.ceil((centers[-1] + 1e-9) / section)) or 1
     levels: list[float | None] = []
@@ -69,10 +70,15 @@ def section_levels(
 
 
 def level_changes(
-    short_term: npt.NDArray[np.float64], integrated: float | None, *, section: float = 10.0, jump_lu: float = 6.0
+    short_term: npt.NDArray[np.float64],
+    integrated: float | None,
+    *,
+    step: float,
+    section: float = 10.0,
+    jump_lu: float = 6.0,
 ) -> list[LevelChange]:
     """Boundaries where consecutive sections (both with a level) differ by ``jump_lu`` or more."""
-    levels = section_levels(short_term, integrated, section)
+    levels = section_levels(short_term, integrated, section, step=step)
     changes = []
     for index in range(1, len(levels)):
         before, after = levels[index - 1], levels[index]
@@ -81,12 +87,12 @@ def level_changes(
     return changes
 
 
-def loudest_moment(short_term: npt.NDArray[np.float64]) -> float | None:
+def loudest_moment(short_term: npt.NDArray[np.float64], *, step: float) -> float | None:
     """Middle of the loudest 3 s window, in seconds from the start of the file."""
     finite = np.where(np.isfinite(short_term), short_term, -np.inf)
     if finite.size == 0 or not np.isfinite(finite.max()):
         return None
-    return float(np.argmax(finite)) * STEP + WINDOW / 2
+    return float(np.argmax(finite)) * step + SHORT_STEPS * step / 2
 
 
 def codec_of(path: Path) -> str | None:

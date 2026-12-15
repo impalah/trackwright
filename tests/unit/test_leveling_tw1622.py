@@ -10,7 +10,6 @@ import pytest
 import soundfile as sf
 
 from trackwright.analysis.leveling import (
-    BINS_PER_SECOND,
     Gain,
     LevelingParams,
     curve_db,
@@ -28,6 +27,7 @@ from trackwright.fake import FakeCubase
 from trackwright.workspace import Workspace
 
 RATE = 48000
+BINS_PER_SECOND = 100  # 10 ms bins, exact at this rate
 
 
 def speech(seconds: float, parts: list[tuple[float, float, float]]) -> np.ndarray:
@@ -47,7 +47,8 @@ def write(path: Path, x: np.ndarray) -> Path:
 
 def test_power_bins_and_spans(tmp_path: Path) -> None:
     tone = write(tmp_path / "t.wav", speech(4.0, [(1.0, 3.0, 0.5)]))
-    bins = k_power_bins(tone)
+    bins, per_second = k_power_bins(tone)
+    assert per_second == BINS_PER_SECOND
     assert len(bins) == 4 * BINS_PER_SECOND
     total, count = span_power(bins, BINS_PER_SECOND, 10.0, [(11.0, 13.0)])  # the file starts at 10 s
     assert count == 200
@@ -72,7 +73,7 @@ def test_gain_points_ramp_in_the_pauses() -> None:
 
 
 def bins_of(x: np.ndarray, tmp_path: Path, name: str) -> np.ndarray:
-    return k_power_bins(write(tmp_path / name, x))
+    return k_power_bins(write(tmp_path / name, x))[0]
 
 
 def test_between_people_between_segments_never_inside(tmp_path: Path) -> None:
