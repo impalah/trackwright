@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import time
+import tracemalloc
 
 import numpy as np
 import numpy.typing as npt
@@ -97,18 +97,16 @@ def test_no_music_after_the_loop_fades_out_what_is_left() -> None:
     assert np.max(np.abs(out)) <= np.max(np.abs(x)) * 1.01
 
 
-def test_a_long_bed_renders_in_linear_time() -> None:
+def test_a_long_bed_is_written_into_one_array() -> None:
+    """Linear work (A-08): growing the bed by concatenation holds the old and the new copy at every seam, about
+    twice the result. Measured in memory, not in seconds: the clock failed on a busy CI machine (TW-1724)."""
     x = periodic(30.0)
-
-    def seconds_for(minutes: int) -> float:
-        plan = plan_bed(Loop(2.0, 26.0, 1.0, 0.25), 30.0, target=minutes * 60.0)
-        best = float("inf")
-        for _ in range(2):
-            began = time.perf_counter()
-            out = render_bed(x, RATE, plan)
-            best = min(best, time.perf_counter() - began)
-        assert len(out) == round(plan.seconds * RATE)
-        return best
-
-    short, long = seconds_for(10), seconds_for(40)
-    assert long < 8 * short + 0.05  # linear: about 4x; the quadratic concatenation of A-08 was about 16x
+    plan = plan_bed(Loop(2.0, 26.0, 1.0, 0.25), 30.0, target=40 * 60.0)
+    tracemalloc.start()
+    try:
+        out = render_bed(x, RATE, plan)
+        _now, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(out) == round(plan.seconds * RATE)
+    assert peak < 1.25 * out.nbytes

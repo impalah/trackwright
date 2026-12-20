@@ -1,11 +1,12 @@
-"""Tests for mutants the 0.5.1 release run found alive (TW-1724): earlier runs had counted them as killed,
-most likely through timeouts on a loaded machine."""
+"""Tests for mutants that earlier runs had counted as killed (TW-1724): parallel workers raced to clean pytest's
+temporary folder, and the warning failed whichever test was running."""
 
 from __future__ import annotations
 
 import json
 import shutil
 import subprocess
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from trackwright.errors import PreconditionFailedError, TrackwrightError
 from trackwright.fake import FakeCubase
 from trackwright.fake.model import PLUGINS
 from trackwright.library import licence_of
+from trackwright.profiles import builtin_delivery
 
 RATE = 48_000
 STUDIO_EQ = "946051208E29496E804F64A825C8A047"
@@ -123,3 +125,31 @@ def test_a_library_sound_without_its_sidecar(tmp_path: Path) -> None:
         licence_of(sound)
     assert missing.value.code == "NO_LICENCE"
     assert missing.value.details == {"sidecar": str(tmp_path / "s.wav.toml")}
+
+
+def test_a_report_never_takes_the_name_of_a_lone_markdown_file(tmp_path: Path) -> None:
+    (tmp_path / "qc-x.md").write_text("kept", encoding="utf-8")
+    json_path, md_path = _reserve_report(tmp_path, "qc-x")
+    assert (json_path.name, md_path.name) == ("qc-x-2.json", "qc-x-2.md")
+    assert json_path.stat().st_mode & 0o111 == 0  # a report is not executable
+
+
+def test_lengths_are_rounded_to_a_tenth_of_a_millisecond(fake: FakeCubase, tmp_path: Path) -> None:
+    path = tmp_path / "a.wav"
+    sf.write(path, np.zeros(int(2.5 * RATE) + 1, dtype=np.float32), RATE, subtype="FLOAT")  # 2.50002 s
+    assert analyzer(fake).analyze_audio(str(path)).seconds == 2.5
+    assert analyzer(fake).detect_speech(str(path)).seconds == 2.5
+
+
+def test_the_delivery_profiles_are_read_by_their_exact_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever the disk: macOS volumes are usually case-insensitive, and some are not."""
+    real, asked = resources.files("trackwright"), []
+
+    class Folder:
+        def joinpath(self, name: str) -> Any:
+            asked.append(name)
+            return real.joinpath("delivery.toml")
+
+    monkeypatch.setattr("trackwright.profiles.resources.files", lambda _package: Folder())
+    assert builtin_delivery()
+    assert asked == ["delivery.toml"]

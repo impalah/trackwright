@@ -91,7 +91,12 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 xfail_strict = true
-filterwarnings = ["error"]  # TW-1415: a new warning fails the suite instead of scrolling past
+filterwarnings = [
+    "error",  # TW-1415: a new warning fails the suite instead of scrolling past
+    # TW-1724: parallel pytest processes (mutmut's workers) clean the same temporary folder; losing that race is
+    # not a test failure, and mutmut would count the mutant as killed.
+    "ignore:.rm_rf. error removing:pytest.PytestWarning",
+]
 timeout = 120  # pytest-timeout: a hung test (Node harness, sockets) fails instead of blocking CI
 markers = [
     "integration: needs a running bridge and Cubase (opt-in: TRACKWRIGHT_INTEGRATION=1)",

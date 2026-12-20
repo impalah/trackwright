@@ -245,6 +245,8 @@ def test_set_position_seconds(service: CubaseService, fake: FakeCubase) -> None:
     out = service.set_position("cursor", "0:00:02.000", unit="seconds")
     assert out.verified is True
     assert out.note == "cursor at 0:00:02.000 (read back in seconds)"
+    assert out.after is not None
+    assert out.after.time == "2. 1. 1.  0"
     assert fake.transport["locator"] == "2. 1. 1.  0"
     assert service.set_position("cursor", "1:30", unit="seconds").requested == "0:01:30.000"
 

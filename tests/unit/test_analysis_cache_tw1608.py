@@ -143,6 +143,9 @@ def test_loudness_and_speech_are_cached(fake: FakeCubase, project: Path, export:
     speech = svc.detect_speech(str(voice), start="5", limit=1)
     assert (speech.cache, speech.total, len(speech.regions)) == ("hit", 2, 1)
     assert speech.regions[0].start_seconds == pytest.approx(5.0, abs=0.05)
+    region = speech.regions[0]
+    assert region.seconds == pytest.approx(region.end_seconds - region.start_seconds, abs=0.001)
+    assert region.seconds % 1 > 0.01  # not rounded to whole seconds
 
 
 def test_no_cache_without_permission_or_project(fake: FakeCubase, project: Path, export: Path) -> None:

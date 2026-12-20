@@ -1,11 +1,13 @@
-# Mutation testing (TW-1720): every module of [tool.mutmut] nightly and on demand, in five parallel groups; on a
-# pull request, only the modules it changed. Fails on a survivor that is not in tests/mutation_baseline.txt, or
+# Mutation testing (TW-1720): every module of [tool.mutmut], in five parallel groups, when a push to main
+# changes the code or the tests, and on demand; on a pull request, only the modules it changed. No schedule: it
+# would spend macOS minutes on code that has not changed. Fails on a survivor that is not in tests/mutation_baseline.txt, or
 # on a module under its floor in tests/mutation_thresholds.toml. Separate from CI because it takes much longer.
 name: Mutation
 
 on:
-  schedule:
-    - cron: "17 3 * * *"
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", "pyproject.toml", "uv.lock", "scripts/mutation.py", ".github/workflows/mutation.yml"]
   workflow_dispatch:
   pull_request:
     paths: ["src/**", "tests/**", "pyproject.toml", "scripts/mutation.py"]
@@ -18,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  nightly:
+  full:
     if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 60

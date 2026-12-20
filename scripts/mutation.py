@@ -1,7 +1,7 @@
 """Mutation testing (TW-1720): run mutmut on the modules of ``[tool.mutmut]`` and check the result.
 
     uv run python scripts/mutation.py run                   # every module (``make mutation``)
-    uv run python scripts/mutation.py run --group core-tools # one group (the nightly CI matrix)
+    uv run python scripts/mutation.py run --group core-tools # one group (the CI matrix)
     uv run python scripts/mutation.py run --changed origin/main  # only the modules a branch changed (PRs)
     uv run python scripts/mutation.py check                 # check the results already in ``mutants/``
     uv run python scripts/mutation.py baseline              # record the current survivors and rates
@@ -38,7 +38,7 @@ TARGETS = {"safety": 85.0, "analysis": 75.0}
 KILLED = {1, 3, 36, 37, -24, 24, 152, 255}  # killed, or detected as a timeout or a type error
 SURVIVED = {0, 5, 33}  # survived, or reached by no test
 SKIPPED = {34, None}
-GROUPS = {  # the nightly matrix: about a quarter of an hour each on three workers
+GROUPS = {  # the CI matrix: about a quarter of an hour each on three workers
     "ipc": ["protocol", "core.policy", "core.refs", "ops", "host", "hostport", "core.timefmt"],
     "files": ["workspace", "fileio", "renders", "profiles", "library", "analysis.cache"],
     "core-edits": ["core.importing", "core.analyzing", "core.ranges", "core.writing", "core.base", "core.session"],

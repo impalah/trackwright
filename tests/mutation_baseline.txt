@@ -139,6 +139,7 @@ trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_21  # [unreviewed] 
 trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_22  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_23  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_25  # [message] an error or note text replaced with None
+trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_29  # [message] only an error or note text changes
 trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_3  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_30  # [message] only an error or note text changes
 trackwright.analysis.ducking.xǁDuckingParamsǁcheck__mutmut_4  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -190,6 +191,7 @@ trackwright.analysis.leveling.x_level_voice__mutmut_60  # [unreviewed] a change 
 trackwright.analysis.leveling.x_level_voice__mutmut_61  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.leveling.x_level_voice__mutmut_62  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.leveling.x_level_voice__mutmut_64  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
+trackwright.analysis.leveling.x_level_voice__mutmut_65  # [unreviewed] no test checks it: one more decimal in a reported length
 trackwright.analysis.leveling.x_level_voice__mutmut_75  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.leveling.x_level_voice__mutmut_82  # [unreviewed] new survivor
 trackwright.analysis.leveling.x_level_voice__mutmut_88  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -300,7 +302,6 @@ trackwright.analysis.speech.x_band_levels__mutmut_74  # [unreviewed] a change of
 trackwright.analysis.speech.x_band_levels__mutmut_83  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.speech.x_band_levels__mutmut_85  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.speech.x_band_levels__mutmut_94  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.analysis.speech.x_detect_speech__mutmut_10  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.speech.x_detect_speech__mutmut_101  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.speech.x_detect_speech__mutmut_118  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.analysis.speech.x_detect_speech__mutmut_120  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -420,8 +421,6 @@ trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_4  # [unreviewed
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_46  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_47  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_72  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_74  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_76  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_84  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_85  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_88  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
@@ -437,9 +436,6 @@ trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_97  # [string] o
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_silences__mutmut_99  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_101  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_107  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_11  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_110  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_111  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_112  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_13  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_15  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
@@ -452,10 +448,6 @@ trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_28  # [unreviewed]
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_29  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_30  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_54  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_56  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_57  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_58  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_59  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_6  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_61  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.analyzing.xǁAnalyzingMixinǁ_speech__mutmut_62  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
@@ -497,6 +489,7 @@ trackwright.core.base.x_converted_value__mutmut_10  # [unreviewed] a change of l
 trackwright.core.base.x_converted_value__mutmut_11  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.base.x_converted_value__mutmut_12  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.base.x_converted_value__mutmut_13  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
+trackwright.core.base.x_converted_value__mutmut_14  # [message] only an error or note text changes
 trackwright.core.base.x_converted_value__mutmut_15  # [message] only an error or note text changes
 trackwright.core.base.x_converted_value__mutmut_16  # [message] only an error or note text changes
 trackwright.core.base.x_converted_value__mutmut_17  # [message] only an error or note text changes
@@ -702,6 +695,7 @@ trackwright.core.exporting.xǁExportMixinǁ_confirm_export__mutmut_86  # [string
 trackwright.core.exporting.xǁExportMixinǁ_locators_around_all_audio__mutmut_30  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.exporting.xǁExportMixinǁ_locators_around_all_audio__mutmut_32  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.exporting.xǁExportMixinǁ_locators_around_all_audio__mutmut_37  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
+trackwright.core.exporting.xǁExportMixinǁ_locators_around_all_audio__mutmut_45  # [equivalent] check=None is as false as check=False
 trackwright.core.exporting.xǁExportMixinǁ_locators_around_all_audio__mutmut_48  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.exporting.xǁExportMixinǁ_locators_around_all_audio__mutmut_49  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.exporting.xǁExportMixinǁ_open_export_dialog__mutmut_14  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -785,7 +779,6 @@ trackwright.core.final_checking.x__extension_check__mutmut_24  # [string] only a
 trackwright.core.final_checking.x__extension_check__mutmut_25  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.final_checking.x__fmt__mutmut_2  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x__reserve_report__mutmut_23  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.final_checking.x__reserve_report__mutmut_26  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x__reserve_report__mutmut_28  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x__reserve_report__mutmut_29  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x__reserve_report__mutmut_30  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -851,7 +844,6 @@ trackwright.core.final_checking.x_merge_moments__mutmut_1  # [unreviewed] a chan
 trackwright.core.final_checking.x_merge_moments__mutmut_12  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x_report_markdown__mutmut_10  # [message] only an error or note text changes
 trackwright.core.final_checking.x_report_markdown__mutmut_101  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.final_checking.x_report_markdown__mutmut_103  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.final_checking.x_report_markdown__mutmut_104  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.final_checking.x_report_markdown__mutmut_11  # [message] only an error or note text changes
 trackwright.core.final_checking.x_report_markdown__mutmut_12  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -888,7 +880,6 @@ trackwright.core.final_checking.x_report_markdown__mutmut_54  # [string] only a 
 trackwright.core.final_checking.x_report_markdown__mutmut_55  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x_report_markdown__mutmut_56  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x_report_markdown__mutmut_57  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
-trackwright.core.final_checking.x_report_markdown__mutmut_6  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x_report_markdown__mutmut_60  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x_report_markdown__mutmut_61  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.x_report_markdown__mutmut_63  # [message] only an error or note text changes
@@ -1224,6 +1215,7 @@ trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_85  # [string] 
 trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_86  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_87  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_88  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
+trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_89  # [message] only an error or note text changes
 trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_9  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_91  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.final_checking.xǁ_Targetǁlevel_checks__mutmut_93  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -1685,6 +1677,7 @@ trackwright.core.rendering.xǁRenderingMixinǁ_list_renders__mutmut_29  # [messa
 trackwright.core.rendering.xǁRenderingMixinǁ_list_renders__mutmut_30  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.rendering.xǁRenderingMixinǁ_list_renders__mutmut_46  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.rendering.xǁRenderingMixinǁ_list_renders__mutmut_8  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
+trackwright.core.rendering.xǁRenderingMixinǁ_render_effect__mutmut_21  # [equivalent] written as JSON: the tuples of the other dump mode come out as the same lists
 trackwright.core.rendering.xǁRenderingMixinǁ_render_effect__mutmut_22  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.rendering.xǁRenderingMixinǁ_render_effect__mutmut_23  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.rendering.xǁRenderingMixinǁ_render_effect__mutmut_31  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
@@ -1838,25 +1831,11 @@ trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_133  # [
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_134  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_135  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_139  # [message] only an error or note text changes
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_14  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_140  # [message] only an error or note text changes
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_141  # [message] only an error or note text changes
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_15  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_16  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_17  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_21  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_22  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_23  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_24  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_25  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_27  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_30  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_31  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_32  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_33  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_34  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_35  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
-trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_36  # [unreviewed] new survivor
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_37  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_38  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.core.writing.xǁWritingMixinǁ_set_position_seconds__mutmut_39  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one
@@ -1905,8 +1884,6 @@ trackwright.host.xǁHostClientǁ_request__mutmut_105  # [unreviewed] new survivo
 trackwright.host.xǁHostClientǁ_request__mutmut_21  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.host.xǁHostClientǁ_request__mutmut_54  # [unreviewed] new survivor
 trackwright.host.xǁHostClientǁ_request__mutmut_56  # [unreviewed] new survivor
-trackwright.host.xǁHostClientǁ_request__mutmut_64  # [unreviewed] new survivor
-trackwright.host.xǁHostClientǁ_request__mutmut_65  # [unreviewed] new survivor
 trackwright.host.xǁHostClientǁ_request__mutmut_70  # [unreviewed] new survivor
 trackwright.host.xǁHostClientǁ_request__mutmut_76  # [unreviewed] new survivor
 trackwright.host.xǁHostClientǁ_request__mutmut_97  # [unreviewed] new survivor
@@ -1946,6 +1923,7 @@ trackwright.hostport.xǁBridgeHostǁ__init____mutmut_1  # [unreviewed] a change 
 trackwright.hostport.xǁBridgeHostǁ__init____mutmut_9  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.library.x__duration__mutmut_3  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.library.x__duration__mutmut_5  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
+trackwright.library.x__duration__mutmut_6  # [equivalent] the size at which a memory cache is emptied, 20 000 or 20 001
 trackwright.library.x__offerable__mutmut_8  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.library.x__read_duration__mutmut_5  # [unreviewed] a change of logic no test catches (first full run, 2026-12-15)
 trackwright.library.x_licence_of__mutmut_10  # [string] only a string literal changes (often equivalent: case, a log text); not reviewed one by one

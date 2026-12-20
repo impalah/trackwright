@@ -7,7 +7,7 @@
 "trackwright.analysis.loudness" = 83
 "trackwright.analysis.qc" = 79
 "trackwright.analysis.speech" = 80
-"trackwright.core.analyzing" = 81
+"trackwright.core.analyzing" = 82
 "trackwright.core.base" = 78
 "trackwright.core.exporting" = 86
 "trackwright.core.final_checking" = 70
@@ -20,7 +20,7 @@
 "trackwright.core.rendering" = 80
 "trackwright.core.session" = 76
 "trackwright.core.timefmt" = 98
-"trackwright.core.writing" = 72
+"trackwright.core.writing" = 78
 "trackwright.fileio" = 64
 "trackwright.host" = 87
 "trackwright.hostport" = 97

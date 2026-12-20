@@ -13,7 +13,7 @@ import soundfile as sf
 
 from tests.support import Launcher
 from trackwright.analysis.qc import bitrate_kbps, codec_of, level_changes, loudest_moment, section_levels
-from trackwright.core.final_checking import merge_moments
+from trackwright.core.final_checking import merge_moments, report_markdown
 from trackwright.core.models import QcMomentOut
 from trackwright.core.policy import WritePolicy
 from trackwright.core.service import CubaseService
@@ -122,6 +122,14 @@ def test_failures_and_warnings(svc: CubaseService, project: Path) -> None:
     assert titles["long_pauses"].startswith("1 pause of 3 s")  # singular
     assert any(m.why.startswith("level change") for m in out.moments)
     assert any(m.why.startswith("pause of") for m in out.moments)
+    tolerant = svc.final_qc(str(path), targets=[], jump_lu=40.0)  # more than any jump in this file
+    assert "level_changes" not in {i.id for i in tolerant.items}
+
+
+def test_a_report_without_a_source(svc: CubaseService, project: Path) -> None:
+    path = episode(project / "Mixdown" / "r.wav", [tone(10, 0.1)])
+    out = svc.final_qc(str(path)).model_copy(update={"source": None})
+    assert f"- **File:** `{out.file}`" in report_markdown(out).splitlines()
 
 
 def test_unpublished_values_are_info(svc: CubaseService, project: Path) -> None:

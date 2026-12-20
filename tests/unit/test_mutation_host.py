@@ -293,3 +293,11 @@ def test_no_script_version_before_the_script_answers() -> None:
     client, _transport, _clock = virtual_host()
     assert client.script_version is None
     assert client.session_id is None
+
+
+def test_a_timeout_names_its_request() -> None:
+    """On the virtual clock (TW-1724): with the real one, a mutant was killed or not depending on the load."""
+    client, _transport, _clock = virtual_host()
+    with pytest.raises(RequestTimeoutError) as late:
+        client.request("ping", timeout=0.5, rid="r1")
+    assert late.value.details == {"rid": "r1", "op": "ping", "outcome": "not_executed_or_lost"}
